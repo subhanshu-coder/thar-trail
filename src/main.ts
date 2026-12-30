@@ -21,8 +21,8 @@ const rpmReadout = document.querySelector<HTMLSpanElement>('#rpm')!;
 const rpmBar = document.querySelector<HTMLElement>('#rpmBar')!;
 const mode = document.querySelector<HTMLDivElement>('#renderMode')!;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#d8a46f');
-scene.fog = new THREE.FogExp2('#cfb99d', 0.000009);
+scene.background = new THREE.Color('#93b9d0');
+scene.fog = new THREE.FogExp2('#c9aa83', 0.000012);
 const sky = new Sky();
 sky.scale.setScalar(120000);
 sky.material.uniforms.turbidity.value = 3.2;
@@ -64,11 +64,16 @@ for (let layer = 0; layer < 42; layer++) {
 const cloudTexture = new THREE.CanvasTexture(cloudCanvas); cloudTexture.colorSpace = THREE.SRGBColorSpace;
 const cloudMaterial = new THREE.SpriteMaterial({ map: cloudTexture, transparent: true, opacity: .92, depthWrite: false, fog: false });
 const clouds: THREE.Sprite[] = [];
-for (let i = 0; i < 5; i++) {
+const cloudOffsets: THREE.Vector3[] = [];
+for (let i = 0; i < 34; i++) {
+  const angle = i * 2.399963;
+  const radius = 850 + (i % 7) * 390;
   const cloud = new THREE.Sprite(cloudMaterial);
-  cloud.position.set(-2600 - i * 5200, 1850 + (i % 2) * 520, -2200 + (i % 3) * 1800);
-  cloud.scale.set(2400 + (i % 3) * 420, 780 + (i % 2) * 190, 1);
-  scene.add(cloud); clouds.push(cloud);
+  cloud.position.set(0, 680 + (i % 5) * 145, 0);
+  cloud.scale.set(750 + (i % 4) * 210, 260 + (i % 3) * 90, 1);
+  scene.add(cloud);
+  clouds.push(cloud);
+  cloudOffsets.push(new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius));
 }
 
 const meshes = new Map<string, THREE.Mesh>();
@@ -82,7 +87,7 @@ function proceduralTexture(kind: 'albedo' | 'normal' | 'roughness') {
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < 512 * 512; i++) {
     const noise = random() - .5;
-    if (kind === 'albedo') { const value = Math.round(247 + noise * 18); image.data.set([value, Math.round(value * .98), Math.round(value * .92), 255], i * 4); }
+    if (kind === 'albedo') { const value = Math.round(224 + noise * 42); image.data.set([value, Math.round(value * .98), Math.round(value * .92), 255], i * 4); }
     else if (kind === 'normal') { const value = Math.round(127 + noise * 28); image.data.set([value, Math.round(128 + noise * 20), 246, 255], i * 4); }
     else { const value = Math.round(224 + noise * 35); image.data.set([value, value, value, 255], i * 4); }
   }
@@ -108,6 +113,13 @@ const sandNormal = proceduralTexture('normal');
 const sandRoughness = proceduralTexture('roughness');
 const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, roughness: 0.96, metalness: 0 });
 const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
+function duneDetail(x: number, z: number): number {
+  const warp = Math.sin(x * 0.0018 + Math.sin(z * 0.0011) * 1.4) * 34;
+  const ridge = Math.sin((z + warp) * 0.026) * 2.35;
+  const crossWind = Math.sin(x * 0.018 + z * 0.009 + Math.sin(z * 0.004) * 1.8) * 0.48;
+  const ripple = Math.sin(x * 0.11 + z * 0.035) * 0.13;
+  return ridge + crossWind + ripple;
+}
 function terrainHeight(x: number, z: number): number | undefined {
   for (const tile of terrainTiles.values()) {
     const gx = (x - tile.x) / tile.spacingX, gz = (z - tile.z) / tile.spacingZ;
@@ -116,7 +128,7 @@ function terrainHeight(x: number, z: number): number | undefined {
     const fx = gx - x0, fz = gz - z0;
     const a = tile.samples[z0 * tile.cols + x0], b = tile.samples[z0 * tile.cols + x0 + 1];
     const c = tile.samples[(z0 + 1) * tile.cols + x0], d = tile.samples[(z0 + 1) * tile.cols + x0 + 1];
-    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(c, d, fx), fz) - tile.originElevation;
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(c, d, fx), fz) - tile.originElevation + duneDetail(x, z);
   }
   return undefined;
 }
@@ -142,33 +154,44 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
-  const positions = new Float32Array(heights.length * 3);
-  const uvs = new Float32Array(heights.length * 2);
-  for (let j = 0; j < data.rows; j++) for (let i = 0; i < data.cols; i++) {
-    const k = j * data.cols + i;
-    positions[k * 3] = data.x + i * data.spacingX;
-    positions[k * 3 + 1] = heights[k] - data.originElevation;
-    positions[k * 3 + 2] = data.z + j * data.spacingZ;
-    uvs[k * 2] = positions[k * 3] / 16; uvs[k * 2 + 1] = positions[k * 3 + 2] / 16;
+  const subdivisions = 4;
+  const cols = (data.cols - 1) * subdivisions + 1;
+  const rows = (data.rows - 1) * subdivisions + 1;
+  const positions = new Float32Array(cols * rows * 3);
+  const uvs = new Float32Array(cols * rows * 2);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const gx = i / subdivisions, gz = j / subdivisions;
+    const x0 = Math.min(data.cols - 2, Math.floor(gx)), z0 = Math.min(data.rows - 2, Math.floor(gz));
+    const fx = gx - x0, fz = gz - z0;
+    const a = heights[z0 * data.cols + x0], b = heights[z0 * data.cols + x0 + 1];
+    const d0 = heights[(z0 + 1) * data.cols + x0], e = heights[(z0 + 1) * data.cols + x0 + 1];
+    const k = j * cols + i, wx = data.x + gx * data.spacingX, wz = data.z + gz * data.spacingZ;
+    positions[k * 3] = wx;
+    positions[k * 3 + 1] = THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(d0, e, fx), fz) - data.originElevation + duneDetail(wx, wz);
+    positions[k * 3 + 2] = wz;
+    uvs[k * 2] = wx / 16; uvs[k * 2 + 1] = wz / 16;
   }
-  const indices = new Uint32Array((data.cols - 1) * (data.rows - 1) * 6);
+  const indices = new Uint32Array((cols - 1) * (rows - 1) * 6);
   let at = 0;
-  for (let j = 0; j < data.rows - 1; j++) for (let i = 0; i < data.cols - 1; i++) {
-    const a = j * data.cols + i, b = a + 1, c = a + data.cols, d = c + 1;
-    indices.set([a, c, b, b, c, d], at); at += 6;
+  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+    const a = j * cols + i, b = a + 1, d0 = a + cols, e = d0 + 1;
+    indices.set([a, d0, b, b, d0, e], at); at += 6;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   const normals = geometry.getAttribute('normal');
-  const colors = new Float32Array(heights.length * 3);
-  for (let i = 0; i < heights.length; i++) {
-    const slope = 1 - Math.max(0, normals.getY(i));
-    const tone = THREE.MathUtils.clamp((heights[i] - data.originElevation + 180) / 900, 0, 0.18);
-    colors[i * 3] = 0.62 + tone + slope * 0.16;
-    colors[i * 3 + 1] = 0.47 + tone * 0.7 + slope * 0.1;
-    colors[i * 3 + 2] = 0.30 + tone * 0.5 + slope * 0.06;
+  const colors = new Float32Array(cols * rows * 3);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const k = j * cols + i, wx = data.x + (i / subdivisions) * data.spacingX, wz = data.z + (j / subdivisions) * data.spacingZ;
+    const slope = 1 - Math.max(0, normals.getY(k));
+    const ridgeTone = Math.sin((wz + Math.sin(wx * 0.0018 + Math.sin(wz * 0.0011) * 1.4) * 34) * 0.026);
+    const grain = Math.sin(wx * 0.11 + wz * 0.035);
+    colors[k * 3] = THREE.MathUtils.clamp(0.59 + ridgeTone * 0.065 + grain * 0.022 + slope * 0.09, 0, 1);
+    colors[k * 3 + 1] = THREE.MathUtils.clamp(0.405 + ridgeTone * 0.052 + grain * 0.017 + slope * 0.065, 0, 1);
+    colors[k * 3 + 2] = THREE.MathUtils.clamp(0.235 + ridgeTone * 0.038 + grain * 0.011 + slope * 0.042, 0, 1);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.Mesh(geometry, terrainMaterial);
@@ -322,7 +345,7 @@ async function run() {
     const right = (groundHeights[1] + groundHeights[3]) * 0.5;
     const front = (groundHeights[0] + groundHeights[1]) * 0.5;
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
-    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp((right - left) * 0.18, -0.2, 0.2), 7, dt);
+    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp((right - left) * 0.18 + steering * Math.min(0.12, Math.abs(velocity) * 0.004), -0.28, 0.28), 7, dt);
     body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp((front - rear) * 0.16, -0.2, 0.2) + throttle * -0.025, 7, dt);
     wheels.forEach((wheel, i) => {
       const offset = groundHeights[i] - ground;
@@ -334,14 +357,15 @@ async function run() {
     const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     cameraLook.copy(jeep.position).add(new THREE.Vector3(0, cameraStyle === 'chase' ? 1.2 : 1.85, 0));
     if (cameraStyle === 'chase') {
-      cameraGoal.copy(jeep.position).addScaledVector(forward, -6.0).add(new THREE.Vector3(2.1, 2.45, 0));
+      cameraGoal.copy(jeep.position).addScaledVector(forward, -5.2).add(new THREE.Vector3(1.8, 2.15, 0));
     } else {
       cameraGoal.copy(jeep.position).addScaledVector(forward, 0.4).add(new THREE.Vector3(0, 1.85, 0));
     }
     camera.position.lerp(cameraGoal, 1 - Math.exp(-4.2 * dt));
-    camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'chase' ? 4.5 : 20));
+    camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'chase' ? 3.0 : 20));
     camera.position.lerp(lastCamera, 0); lastCamera.copy(camera.position);
     contactShadow.position.set(jeep.position.x, jeep.position.y + .025, jeep.position.z);
+    clouds.forEach((cloud, i) => cloud.position.set(jeep.position.x + cloudOffsets[i].x, cloudOffsets[i].y + 680 + (i % 5) * 145, jeep.position.z + cloudOffsets[i].z));
 
     if (audioContext && engineOsc && engineWhine && engineGain) {
       const rpmNow = 850 + Math.abs(velocity) * 150 + (throttle ? 650 : 0);
