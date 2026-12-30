@@ -502,28 +502,26 @@ function riverSurfaceAt(x: number, z: number) {
 function riverSurfaceYAt(x: number, z: number) { return riverSurfaceAt(x, z); }
 function placeRiverCattails() {
   if (!cattailStripPrototype && !cattailClumpPrototype) return;
-  for (let z = -940; z <= 820; z += 18) {
-    if (Math.abs(z) < 8) continue;
+  for (let z = -940; z <= 820; z += 14) {
+    if (Math.abs(z) < 12) continue;
     const center = riverCenterAt(z), halfWidth = riverHalfWidthAt(z);
     for (const side of [-1, 1]) {
-      const x = center + side * (halfWidth + 2.8), key = Math.round(x / 4) + ':' + Math.round(z / 4);
-      if (riverPlantKeys.has(key)) continue;
-      const ground = terrainHeight(x, z);
-      if (ground === undefined) continue;
-      const jitter = stableRiverNoise(z, side, 81), plantZ = z + (jitter - .5) * 13;
-      const offset = 1.8 + stableRiverNoise(z, side, 82) * 25;
-      const x = center + side * (halfWidth + offset), key = Math.round(x / 3) + ':' + Math.round(plantZ / 3);
+      const jitter = stableRiverNoise(z, side, 81);
+      const plantZ = z + (jitter - .5) * 15;
+      const offset = 1.6 + stableRiverNoise(z, side, 82) * 28;
+      const x = center + side * (halfWidth + offset);
+      const key = Math.round(x / 3) + ':' + Math.round(plantZ / 3);
       if (riverPlantKeys.has(key)) continue;
       const ground = terrainHeight(x, plantZ);
       if (ground === undefined) continue;
-      const useStrip = cattailStripPrototype && (jitter > .86 || !cattailClumpPrototype);
+      const useStrip = cattailStripPrototype && (jitter > .9 || (!cattailClumpPrototype && Math.abs(z) % 70 < 14));
       const prototype = useStrip ? cattailStripPrototype : cattailClumpPrototype;
       if (!prototype) continue;
       const plant = prototype.clone(true);
       const bounds = new THREE.Box3().setFromObject(plant), size = bounds.getSize(new THREE.Vector3());
-      const desiredHeight = useStrip ? 2.3 : 1.8, scale = desiredHeight / Math.max(.1, size.y);
+      const desiredHeight = useStrip ? 2.1 : 1.7, scale = desiredHeight / Math.max(.1, size.y);
       plant.scale.setScalar(scale);
-      plant.rotation.y = useStrip ? Math.PI / 2 + (side < 0 ? Math.PI : 0) : (z * .17 + side) % (Math.PI * 2);
+      plant.rotation.y = useStrip ? Math.PI / 2 + (side < 0 ? Math.PI : 0) : (z * .17 + jitter * 3.1 + side) % (Math.PI * 2);
       plant.position.set(x, ground - bounds.min.y * scale, plantZ);
       plant.traverse(node => { if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true; } });
       scene.add(plant); riverPlantKeys.add(key);
