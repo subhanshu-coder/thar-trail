@@ -4,7 +4,7 @@
 - geotiff.js — MIT license (retained as a dependency for optional real DEM experiments; the shipped custom-city world uses generated terrain instead).
 - [Sand 01](https://polyhaven.com/a/sand_01) by Rob Tuytel, Poly Haven — 1K diffuse, OpenGL normal, roughness, and ambient-occlusion maps; CC0.
 - [Rogland Overcast](https://polyhaven.com/a/rogland_overcast) by Greg Zaal, Poly Haven — 2K HDRI environment; CC0.
-- [Green Off-Road 4x4](https://mint.gg/free-3d-models/green-off-road-4x4) — open-top 4×4 GLB with embedded PBR maps; CC0 1.0. Used as the unbranded playable vehicle with separate animated wheel geometry.
+- [Dune Buggy](https://tevy.dev/models/dune-buggy) by tevy — 3.8 m open-frame vehicle GLB with separate named wheel and steering pivots; CC0 1.0. Used as the integrated playable off-road vehicle; its four model wheel pivots are driven by game speed and steering.
 - [Savanna Acacia Tree](https://mint.gg/free-3d-models/savanna-acacia-tree) — realistic textured GLB; CC0 1.0. Used for procedural city landscaping; species is not claimed to be a local botanical match.
 - [Date Palm Tree](https://mint.gg/free-3d-models/date-palm-tree) — realistic textured GLB; CC0 1.0.
 - [Indian House](https://mint.gg/free-3d-models/indian-house) — textured house GLB; CC0 1.0.
@@ -15,3 +15,5 @@
 - [Red Fort](https://mint.gg/free-3d-models/red-fort) — textured sandstone fort gate GLB; CC0 1.0. Used as a fictional city landmark, not as a claim that this is the real Delhi monument.
 
 The playable city, mountain ridges, river channel, dam, waterfall, and main street are fictional original scene geometry. The homes, jeep, bridge, and plants are licensed models listed above.
+
+- [Dune Field](https://dunefieldgame.com/) — visual reference for readable persistent tire tracks, sand roost, and flowing water presentation. No game models, textures, screenshots, or other assets are used from the reference.
