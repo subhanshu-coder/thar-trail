@@ -41,7 +41,8 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -50; sun.shadow.camera.right = 50; sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
 sun.shadow.bias = -0.0002;
-scene.add(sun);\n
+scene.add(sun);
+
 const cloudMaterial = new THREE.MeshStandardMaterial({ color: '#e9e8e2', roughness: 1, metalness: 0 });
 const clouds: THREE.Group[] = [];
 for (let i = 0; i < 12; i++) {
@@ -131,12 +132,14 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
-  const positions = new Float32Array(heights.length * 3);\n  const uvs = new Float32Array(heights.length * 2);
+  const positions = new Float32Array(heights.length * 3);
+  const uvs = new Float32Array(heights.length * 2);
   for (let j = 0; j < data.rows; j++) for (let i = 0; i < data.cols; i++) {
     const k = j * data.cols + i;
     positions[k * 3] = data.x + i * data.spacingX;
     positions[k * 3 + 1] = heights[k] - data.originElevation;
-    positions[k * 3 + 2] = data.z + j * data.spacingZ;\n    uvs[k * 2] = positions[k * 3] / 16; uvs[k * 2 + 1] = positions[k * 3 + 2] / 16;
+    positions[k * 3 + 2] = data.z + j * data.spacingZ;
+    uvs[k * 2] = positions[k * 3] / 16; uvs[k * 2 + 1] = positions[k * 3 + 2] / 16;
   }
   const indices = new Uint32Array((data.cols - 1) * (data.rows - 1) * 6);
   let at = 0;
