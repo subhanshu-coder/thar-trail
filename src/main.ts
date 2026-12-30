@@ -476,12 +476,12 @@ function terrainHeight(x: number, z: number): number | undefined {
 function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   const ground = terrainHeight(x, z);
   if (ground === undefined) return undefined;
-  if (bridgeDeckY <= 0 || Math.abs(z) > 15) return ground;
+  if (bridgeDeckY <= 0 || Math.abs(z) > 6) return ground;
   const distance = Math.abs(x), halfSpan = 34, rampEnd = 110;
-  if (distance <= halfSpan) return bridgeDeckY;
-  if (distance >= rampEnd) return ground;
+  if (distance <= halfSpan) return Math.max(bridgeDeckY, ground + .24);
+  if (distance >= rampEnd) return ground + .24;
   const u = (distance - halfSpan) / (rampEnd - halfSpan), smooth = u * u * (3 - 2 * u);
-  return THREE.MathUtils.lerp(bridgeDeckY, ground, smooth);
+  return Math.max(THREE.MathUtils.lerp(bridgeDeckY, ground, smooth), ground + .24);
 }
 function riverCenterAt(z: number) { return 5 * Math.sin((z - 10) * .0015) + 1.8 * Math.sin((z - 10) * .005); }
 function riverHalfWidthAt(z: number) { return 18 + 1.5 * Math.sin(z * .003); }
@@ -552,15 +552,36 @@ function buildCityInfrastructure() {
     const bridgeBankLeft = terrainHeight(-38, 0) ?? bridgeBase;
     const bridgeBankRight = terrainHeight(38, 0) ?? bridgeBase;
     bridgeDeckY = Math.max(bridgeBase + 3.2, riverSurfaceAt(0, 0) + 3.2, bridgeBankLeft + 1.2, bridgeBankRight + 1.2);
-    const roadSegments = 1000, roadPositions = new Float32Array((roadSegments + 1) * 2 * 3), roadIndices: number[] = [];
+    const roadSegments = 440, roadPositions = new Float32Array((roadSegments + 1) * 2 * 3), roadIndices: number[] = [];
     for (let i = 0; i <= roadSegments; i++) {
-      const x = -1000 + i * 2000 / roadSegments, roadY = bridgeSurfaceHeight(x, 0) ?? terrainHeight(x, 0) ?? 0;
-      for (let side = 0; side < 2; side++) roadPositions.set([x, roadY + .16, side ? 5.25 : -5.25], (i * 2 + side) * 3);
-      const previousX = -1000 + (i - 1) * 2000 / roadSegments;
-      if (i && Math.abs(x) > 35 && Math.abs(previousX) > 35) { const k = i * 2; roadIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+      const x = -220 + i, groundAtRoad = terrainHeight(x, 0) ?? bridgeBase;
+      const roadY = bridgeSurfaceHeight(x, 0) ?? groundAtRoad + .24;
+      roadPositions.set([x, roadY + .08, -4.6, x, roadY + .08, 4.6], i * 6);
+      if (i) { const k = i * 2; roadIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
     }
     const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.BufferAttribute(roadPositions, 3)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
     const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road);
+    const fillPositions: number[] = [], fillIndices: number[] = [], fillStations = 76, fillWidth = 8.0;
+    for (const sign of [-1, 1]) {
+      const baseVertex = fillPositions.length / 3;
+      for (let i = 0; i <= fillStations; i++) {
+        const distance = 34 + i * 76 / fillStations, x = sign * distance, roadY = bridgeSurfaceHeight(x, 0);
+        if (roadY === undefined) continue;
+        const leftZ = -fillWidth, rightZ = fillWidth;
+        const leftGround = terrainHeight(x, leftZ) ?? terrainHeight(x, 0) ?? roadY - .25;
+        const rightGround = terrainHeight(x, rightZ) ?? terrainHeight(x, 0) ?? roadY - .25;
+        fillPositions.push(x, roadY - .12, leftZ, x, roadY - .12, rightZ, x, leftGround - .02, leftZ, x, rightGround - .02, rightZ);
+        if (i) {
+          const prev = baseVertex + (i - 1) * 4, cur = baseVertex + i * 4;
+          fillIndices.push(prev, cur, prev + 1, prev + 1, cur, cur + 1, prev, prev + 2, cur, cur, prev + 2, cur + 2, prev + 1, cur + 1, prev + 3, prev + 1, prev + 3, prev + 2);
+        }
+      }
+    }
+    const fillGeometry = new THREE.BufferGeometry();
+    fillGeometry.setAttribute('position', new THREE.Float32BufferAttribute(fillPositions, 3));
+    fillGeometry.setIndex(fillIndices); fillGeometry.computeVertexNormals();
+    const sandFill = new THREE.Mesh(fillGeometry, new THREE.MeshStandardMaterial({ color: '#b49a71', roughness: .96, side: THREE.DoubleSide }));
+    sandFill.receiveShadow = true; scene.add(sandFill);
     riverFlowTexture = createRiverFlowTexture();
     const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [];
     const waterRows = 500, waterColumns = 12, startZ = 820, endZ = -1000;
@@ -1141,7 +1162,9 @@ async function run() {
       const positions = riverSurfaceGeometry.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < positions.count; i++) {
         const z = positions.getZ(i), x = positions.getX(i);
-        positions.setY(i, riverSurfaceYAt(x, z) + Math.sin(z * .033 + clock.elapsedTime * 1.7 + x * .021) * .035 + Math.sin(z * .012 - clock.elapsedTime * .8) * .04);
+        const bankLimit = (terrainHeight(x, z) ?? riverSurfaceYAt(x, z)) + .1;
+        const waves = Math.sin(z * .033 + clock.elapsedTime * 1.7 + x * .021) * .12 + Math.sin(z * .012 - clock.elapsedTime * .8) * .09;
+        positions.setY(i, Math.min(riverSurfaceYAt(x, z) + waves, bankLimit));
       }
       positions.needsUpdate = true;
       riverSurfaceGeometry.computeVertexNormals();
