@@ -172,7 +172,7 @@ type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; m
 const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
-let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined; let customSettlementBuilt = false, settlementPalmsPlaced = false; const settlementSites: { x: number; z: number; angle: number }[] = [];
+let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined; let customSettlementBuilt = false, settlementPalmsPlaced = false, settlementAcaciasPlaced = false; const settlementSites: { x: number; z: number; angle: number }[] = [];
 let osmMapReady = false;
 function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
   const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
@@ -239,22 +239,41 @@ function addHouseCollision(x: number, z: number, halfW: number, halfD: number, a
   buildingSolids.push({ points, minX: Math.min(...points.map(p => p[0])), maxX: Math.max(...points.map(p => p[0])), minZ: Math.min(...points.map(p => p[1])), maxZ: Math.max(...points.map(p => p[1])) });
 }
 function placeSettlementPalms() {
-  if (!customSettlementBuilt || !datePalmPrototype || settlementPalmsPlaced) return;
-  const palmBox = new THREE.Box3().setFromObject(datePalmPrototype), palmSize = palmBox.getSize(new THREE.Vector3());
-  const scale = 7.2 / Math.max(.1, palmSize.y);
-  for (let i = 1; i < settlementSites.length; i += 4) {
-    const home = settlementSites[i], angle = home.angle + Math.PI / 2;
-    const x = home.x + Math.cos(angle) * 8, z = home.z + Math.sin(angle) * 8;
-    if (nearRoad(x, z, 4)) continue;
-    const ground = terrainHeight(x, z); if (ground === undefined) continue;
-    const palm = datePalmPrototype.clone(true);
-    palm.scale.setScalar(scale * (.92 + (i % 3) * .06));
-    palm.position.set(x, ground - palmBox.min.y * palm.scale.y, z);
-    palm.rotation.y = (i * 1.71) % (Math.PI * 2);
-    palm.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
-    scene.add(palm);
+  if (!customSettlementBuilt) return;
+  if (datePalmPrototype && !settlementPalmsPlaced) {
+    const palmBox = new THREE.Box3().setFromObject(datePalmPrototype), palmSize = palmBox.getSize(new THREE.Vector3());
+    const scale = 7.2 / Math.max(.1, palmSize.y);
+    for (let i = 1; i < settlementSites.length; i += 2) {
+      const home = settlementSites[i], angle = home.angle + Math.PI / 2;
+      const x = home.x + Math.cos(angle) * 8, z = home.z + Math.sin(angle) * 8;
+      if (nearRoad(x, z, 4)) continue;
+      const ground = terrainHeight(x, z); if (ground === undefined) continue;
+      const palm = datePalmPrototype.clone(true);
+      palm.scale.setScalar(scale * (.92 + (i % 3) * .06));
+      palm.position.set(x, ground - palmBox.min.y * palm.scale.y, z);
+      palm.rotation.y = (i * 1.71) % (Math.PI * 2);
+      palm.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+      scene.add(palm);
+    }
+    settlementPalmsPlaced = true;
   }
-  settlementPalmsPlaced = true;
+  if (treePrototype && !settlementAcaciasPlaced) {
+    const treeBox = new THREE.Box3().setFromObject(treePrototype), treeSize = treeBox.getSize(new THREE.Vector3());
+    const baseScale = 5.2 / Math.max(.1, treeSize.y);
+    for (let i = 0; i < settlementSites.length; i += 3) {
+      const home = settlementSites[i], angle = home.angle - Math.PI / 2;
+      const x = home.x + Math.cos(angle) * 11, z = home.z + Math.sin(angle) * 11;
+      if (nearRoad(x, z, 4)) continue;
+      const ground = terrainHeight(x, z); if (ground === undefined) continue;
+      const tree = treePrototype.clone(true), scale = baseScale * (.88 + (i % 4) * .07);
+      tree.scale.setScalar(scale);
+      tree.position.set(x, ground - treeBox.min.y * scale, z);
+      tree.rotation.y = (i * 2.399963) % (Math.PI * 2);
+      tree.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+      scene.add(tree);
+    }
+    settlementAcaciasPlaced = true;
+  }
 }
 function buildCustomSettlement() {
   if (customSettlementBuilt || !osmMapReady || !terrainReady || !housePrototype || !adobeHousePrototype || !haveliPrototype) return;
@@ -283,7 +302,7 @@ function buildCustomSettlement() {
     const size = useHaveli ? haveliSize : useAdobe ? adobeSize : houseSize;
     const box = useHaveli ? haveliBox : useAdobe ? adobeBox : houseBox;
     if (!template || !size || !box) return;
-    const scale = useHaveli ? 2.35 : useAdobe ? 2.1 + (i % 3) * .12 : 2.15 + ((i * 37) % 5) * .1;
+    const scale = useHaveli ? 2.8 : useAdobe ? 2.45 + (i % 3) * .1 : 2.5 + ((i * 37) % 5) * .1;
     const width = size.x * scale, depth = size.z * scale;
     const heights = [[0, 0], [-width / 2, -depth / 2], [width / 2, -depth / 2], [width / 2, depth / 2], [-width / 2, depth / 2]]
       .map(([dx, dz]) => terrainHeight(site.x + dx, site.z + dz)).filter((v): v is number => v !== undefined);
@@ -302,7 +321,7 @@ function buildCustomSettlement() {
   customSettlementBuilt = true;
   placeSettlementPalms();
   status.textContent = built ? 'MIXED DESERT VILLAGE · 3 HOUSE MODELS · DATE PALMS · OSM ROADS' : 'OSM ROADS · NO FLAT HOUSE PLOTS FOUND';
-  console.info('Custom desert settlement built:', built, 'varied 3D model houses');
+  console.info('Custom desert settlement built:', built, 'larger 3D model houses and village trees');
 }
 function hardRoad(surface: string, highway: string) {
   if (/asphalt|concrete|paved|paving_stones|cobblestone|metal|wood/.test(surface)) return true;
@@ -383,25 +402,10 @@ function loadOsmMap() {
         const minZ = Math.floor(Math.min(a[1], b[1]) / roadCellSize), maxZ = Math.floor(Math.max(a[1], b[1]) / roadCellSize);
         for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) { const key = cx + ':' + cz, list = roadCells.get(key) || []; list.push(index); roadCells.set(key, list); }
       }
-      const positions = new Float32Array(road.points.length * 2 * 3), uvs = new Float32Array(road.points.length * 2 * 2), indices: number[] = [];
-      let distance = 0;
-      for (let j = 0; j < road.points.length; j++) {
-        if (j) distance += Math.hypot(road.points[j][0] - road.points[j - 1][0], road.points[j][1] - road.points[j - 1][1]);
-        const prev = road.points[Math.max(0, j - 1)], next = road.points[Math.min(road.points.length - 1, j + 1)];
-        const dx = next[0] - prev[0], dz = next[1] - prev[1], len = Math.hypot(dx, dz) || 1, nx = -dz / len * road.width / 2, nz = dx / len * road.width / 2;
-        positions.set([road.points[j][0] + nx, 0, road.points[j][1] + nz, road.points[j][0] - nx, 0, road.points[j][1] - nz], j * 6);
-        uvs.set([distance / 8, 0, distance / 8, 1], j * 4);
-        if (j) { const k = j * 2; indices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
-      }
-      const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); geometry.setIndex(indices);
-      const soft = !hardRoad(road.surface, road.highway);
-      const color = soft ? (road.surface.includes('gravel') ? '#8b806d' : '#9e8764') : '#464744';
-      const material = new THREE.MeshStandardMaterial({ color, map: soft ? sandAlbedo : null, normalMap: soft ? sandNormal : null, roughnessMap: soft ? sandRoughness : null, roughness: soft ? .97 : .9, side: THREE.DoubleSide });
-      const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
-      osmRoadMeshes.push({ mesh, points: road.points, width: road.width });
+
     }
     const roadCount = (map.features || []).filter(f => f.type === 'road').length;
-    status.textContent = roadCount ? `COPERNICUS · ${roadCount} OSM ROADS` : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
+    status.textContent = roadCount ? `COPERNICUS · OFF-ROAD · ${roadCount} MAP ROADS` : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
     status.classList.add('ready'); osmMapReady = true;
     updateRoadElevations(); placeMappedTrees(); buildCustomSettlement();
     drawLocalMap(minimap, 1800); drawLocalMap(largeMap, mapRange);
@@ -670,7 +674,7 @@ window.addEventListener('blur', () => keys.clear());
 
 function wheelWorldPosition(wheel: typeof wheels[number]) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
-  return { x: jeep.position.x + wheel.x * c - wheel.z * s, z: jeep.position.z + wheel.x * s + wheel.z * c };
+  return { x: jeep.position.x + wheel.x * c + wheel.z * s, z: jeep.position.z - wheel.x * s + wheel.z * c };
 }
 async function run() {
   if (new URLSearchParams(location.search).get('renderer') === 'webgpu') {
@@ -823,6 +827,7 @@ async function run() {
       const wheelOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y - .48;
       safeChassisY = Math.max(safeChassisY, groundHeights[i] - wheelOffset + .035);
     });
+    safeChassisY = Math.max(safeChassisY, Math.max(...groundHeights) + .08);
     jeep.position.y = safeChassisY;
     if (Math.abs(velocity) > 2) {
       wheels.forEach(wheel => {
