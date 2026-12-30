@@ -43,7 +43,7 @@ window.addEventListener('error', event => showFatalError(event.error || event.me
 window.addEventListener('unhandledrejection', event => showFatalError(event.reason));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#93b9d0');
-scene.fog = new THREE.FogExp2('#c9aa83', 0.000012);
+scene.fog = new THREE.FogExp2('#becbd0', 0.000006);
 const sky = new Sky();
 sky.scale.setScalar(120000);
 sky.material.uniforms.turbidity.value = 3.2;
@@ -90,7 +90,7 @@ for (let i = 0; i < 34; i++) {
   const angle = i * 2.399963;
   const radius = 850 + (i % 7) * 390;
   const cloud = new THREE.Sprite(cloudMaterial);
-  cloud.position.set(0, 680 + (i % 5) * 145, 0);
+  cloud.position.set(0, 1350 + (i % 5) * 220, 0);
   cloud.scale.set(750 + (i % 4) * 210, 260 + (i % 3) * 90, 1);
   scene.add(cloud);
   clouds.push(cloud);
@@ -99,6 +99,7 @@ for (let i = 0; i < 34; i++) {
 
 const meshes = new Map<string, THREE.Mesh>();
 const terrainTiles = new Map<string, TerrainTile>();
+let terrainReady = false;
 
 function proceduralTexture(kind: 'albedo' | 'normal' | 'roughness' | 'ao') {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
@@ -168,6 +169,53 @@ const roadCellSize = 80;
 const roadCellKey = (x: number, z: number) => Math.floor(x / roadCellSize) + ':' + Math.floor(z / roadCellSize);
 const osmRoadMeshes: { mesh: THREE.Mesh; points: [number, number][]; width: number }[] = [];
 const osmBuildings: { mesh: THREE.Group; x: number; z: number }[] = [];
+type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; minZ: number; maxZ: number };
+const buildingSolids: BuildingSolid[] = [];
+const mappedTreeLocations: [number, number][] = [];
+const placedTreeKeys = new Set<string>();
+let treePrototype: THREE.Object3D | undefined;
+function vehicleHitsBuilding(x: number, z: number, heading: number) {
+  const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
+  const right: [number, number] = [-forward[1], forward[0]];
+  const halfWidth = 1.03, halfLength = 1.8;
+  const car: [number, number][] = [
+    [x + forward[0] * halfLength - right[0] * halfWidth, z + forward[1] * halfLength - right[1] * halfWidth],
+    [x + forward[0] * halfLength + right[0] * halfWidth, z + forward[1] * halfLength + right[1] * halfWidth],
+    [x - forward[0] * halfLength + right[0] * halfWidth, z - forward[1] * halfLength + right[1] * halfWidth],
+    [x - forward[0] * halfLength - right[0] * halfWidth, z - forward[1] * halfLength - right[1] * halfWidth]
+  ];
+  for (const building of buildingSolids) {
+    if (building.maxX < x - 2.2 || building.minX > x + 2.2 || building.maxZ < z - 2.2 || building.minZ > z + 2.2) continue;
+    const axes: [number, number][] = [forward, right];
+    for (let i = 0; i < building.points.length; i++) {
+      const a = building.points[i], b = building.points[(i + 1) % building.points.length], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+      if (len > .001) axes.push([-dz / len, dx / len]);
+    }
+    let separated = false;
+    for (const axis of axes) {
+      let carMin = Infinity, carMax = -Infinity, buildingMin = Infinity, buildingMax = -Infinity;
+      for (const p of car) { const d = p[0] * axis[0] + p[1] * axis[1]; carMin = Math.min(carMin, d); carMax = Math.max(carMax, d); }
+      for (const p of building.points) { const d = p[0] * axis[0] + p[1] * axis[1]; buildingMin = Math.min(buildingMin, d); buildingMax = Math.max(buildingMax, d); }
+      if (carMax < buildingMin || buildingMax < carMin) { separated = true; break; }
+    }
+    if (!separated) return true;
+  }
+  return false;
+}
+function placeMappedTrees() {
+  if (!treePrototype) return;
+  for (let i = 0; i < mappedTreeLocations.length; i++) {
+    const [x, z] = mappedTreeLocations[i], key = Math.round(x) + ':' + Math.round(z);
+    if (placedTreeKeys.has(key)) continue;
+    const ground = terrainHeight(x, z); if (ground === undefined) continue;
+    const tree = treePrototype.clone(true), bounds = new THREE.Box3().setFromObject(tree), size = bounds.getSize(new THREE.Vector3());
+    const scale = 4.6 / Math.max(.1, size.y);
+    tree.scale.setScalar(scale); tree.position.set(x, ground - bounds.min.y * scale, z);
+    tree.rotation.y = (i * 2.399963) % (Math.PI * 2);
+    tree.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+    scene.add(tree); placedTreeKeys.add(key);
+  }
+}
 function hardRoad(surface: string, highway: string) {
   if (/asphalt|concrete|paved|paving_stones|cobblestone|metal|wood/.test(surface)) return true;
   if (/sand|dirt|earth|mud|ground|unpaved|compacted|gravel/.test(surface)) return false;
@@ -234,7 +282,13 @@ document.querySelector<HTMLButtonElement>('#mapZoomIn')!.addEventListener('click
 document.querySelector<HTMLButtonElement>('#mapZoomOut')!.addEventListener('click', () => { mapRange = Math.min(12000, mapRange * 1.5); drawLocalMap(largeMap, mapRange); });
 function loadOsmMap() {
   void fetch('/map/osm.json').then(response => { if (!response.ok) throw new Error('OSM map fetch failed'); return response.json(); }).then((map: { source?: string; features?: any[] }) => {
+    for (const f of map.features || []) if (f.type === 'tree' && Number.isFinite(f.x) && Number.isFinite(f.z)) mappedTreeLocations.push([Number(f.x), Number(f.z)]);
+    for (const f of map.features || []) if (f.type === 'area' && f.kind === 'tree_row' && Array.isArray(f.points)) {
+      for (let i = 1; i < f.points.length; i++) { const a = f.points[i - 1] as [number, number], b = f.points[i] as [number, number], length = Math.hypot(b[0] - a[0], b[1] - a[1]), count = Math.max(1, Math.floor(length / 7)); for (let n = 0; n <= count; n++) mappedTreeLocations.push([a[0] + (b[0] - a[0]) * n / count, a[1] + (b[1] - a[1]) * n / count]); }
+    }
     for (const f of map.features || []) if (f.type === 'building' && Array.isArray(f.points) && f.points.length >= 3) {
+      const solidPoints = f.points as [number, number][];
+      buildingSolids.push({ points: solidPoints, minX: Math.min(...solidPoints.map(p => p[0])), maxX: Math.max(...solidPoints.map(p => p[0])), minZ: Math.min(...solidPoints.map(p => p[1])), maxZ: Math.max(...solidPoints.map(p => p[1])) });
       const shape = new THREE.Shape();
       f.points.forEach((p: [number, number], i: number) => i ? shape.lineTo(p[0], -p[1]) : shape.moveTo(p[0], -p[1])); shape.closePath();
       const h = Number(f.height) || 3.2; const geometry = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 1 }); geometry.rotateX(-Math.PI / 2);
@@ -297,7 +351,16 @@ function loadOsmMap() {
     const roadCount = (map.features || []).filter(f => f.type === 'road').length;
     status.textContent = roadCount ? `COPERNICUS · ${roadCount} OSM ROADS` : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
     status.classList.add('ready');
-    updateRoadElevations(); drawLocalMap(minimap, 1800); drawLocalMap(largeMap, mapRange);
+    updateRoadElevations(); placeMappedTrees();
+    if (vehicleHitsBuilding(jeep.position.x, jeep.position.z, yaw)) {
+      let found = false;
+      for (let radius = 3; radius <= 48 && !found; radius += 3) for (let step = 0; step < 24 && !found; step++) {
+        const angle = step / 24 * Math.PI * 2, x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+        if (!vehicleHitsBuilding(x, z, yaw)) { jeep.position.x = spawnX = x; jeep.position.z = spawnZ = z; found = true; }
+      }
+    }
+    worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z });
+    drawLocalMap(minimap, 1800); drawLocalMap(largeMap, mapRange);
     console.info('OSM map loaded:', map.source, (map.features || []).length, 'features');
   }).catch(error => console.warn('OSM map unavailable; off-road ground remains deformable:', error));
 }
@@ -331,7 +394,7 @@ function pressRut(x: number, z: number) {
   const radius = 1;
   for (let dz = -radius; dz <= radius; dz++) for (let dx = -radius; dx <= radius; dx++) {
     const wx = x + dx * rutCellSize, wz = z + dz * rutCellSize;
-    const depth = 0.14 * Math.exp(-(dx * dx + dz * dz) * 0.7);
+    const depth = 0.055 * Math.exp(-(dx * dx + dz * dz) * 0.7);
     const key = rutKey(wx, wz), old = rutDepths.get(key) ?? 0;
     if (depth > old) rutDepths.set(key, depth);
   }
@@ -371,7 +434,8 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
-  updateRoadElevations();
+  if (terrainHeight(jeep.position.x, jeep.position.z) !== undefined) { terrainReady = true; status.textContent = 'COPERNICUS TERRAIN READY · DRIVE'; }
+  updateRoadElevations(); placeMappedTrees();
   const subdivisions = 1;
   const cols = (data.cols - 1) * subdivisions + 1;
   const rows = (data.rows - 1) * subdivisions + 1;
@@ -510,9 +574,16 @@ dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3
 dustGeometry.setAttribute('color', new THREE.BufferAttribute(dustColors, 3).setUsage(THREE.DynamicDrawUsage));
 const dust = new THREE.Points(dustGeometry, dustMaterial); dust.frustumCulled = false; scene.add(dust);
 let nextDustParticle = 0;
-let yaw = 1.46, velocity = 0, steering = 0, cameraStyle: 'chase' | 'hood' | 'side' | 'overhead' = 'chase';
+let yaw = 1.46, velocity = 0, steering = 0, spawnX = 0, spawnZ = 0, impactKick = 0, impactCooldown = 0, cameraStyle: 'chase' | 'hood' | 'side' | 'overhead' = 'chase';
 const keys = new Set<string>();
 let audioContext: AudioContext | undefined, engineOsc: OscillatorNode | undefined, engineWhine: OscillatorNode | undefined, engineGain: GainNode | undefined;
+function playImpactAudio(strength: number) {
+  if (!audioContext || strength < .04) return;
+  const now = audioContext.currentTime, osc = audioContext.createOscillator(), gain = audioContext.createGain();
+  osc.type = 'triangle'; osc.frequency.setValueAtTime(150 + strength * 80, now); osc.frequency.exponentialRampToValueAtTime(38, now + .18);
+  gain.gain.setValueAtTime(.0001, now); gain.gain.exponentialRampToValueAtTime(.10 * strength, now + .008); gain.gain.exponentialRampToValueAtTime(.0001, now + .22);
+  osc.connect(gain); gain.connect(audioContext.destination); osc.start(now); osc.stop(now + .23);
+}
 function startEngineAudio() {
   if (audioContext) { void audioContext.resume(); return; }
   audioContext = new AudioContext();
@@ -546,7 +617,7 @@ document.addEventListener('keydown', event => {
     cameraStyle = modes[(modes.indexOf(cameraStyle) + 1) % modes.length];
     cameraMode.textContent = cameraStyle.toUpperCase() + ' CAMERA · 1–4';
   }
-  if (event.code === 'KeyR') { jeep.position.set(0, 0, 0); yaw = 1.46; velocity = 0; steering = 0; }
+  if (event.code === 'KeyR') { jeep.position.set(spawnX, terrainHeight(spawnX, spawnZ) ?? jeep.position.y, spawnZ); yaw = 1.46; velocity = 0; steering = 0; }
 });
 document.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
@@ -580,6 +651,7 @@ async function run() {
     scene.environment = environment;
     scene.environmentIntensity = 0.65;
   }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
+  void new GLTFLoader().loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
   void new GLTFLoader().loadAsync('/assets/off-road-4x4-vehicle.glb').then(gltf => {
     const vehicle = gltf.scene;
     const bounds = new THREE.Box3().setFromObject(vehicle);
@@ -640,9 +712,13 @@ async function run() {
   function frame() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.04);
-    const throttle = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const requestedThrottle = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const throttle = terrainReady ? requestedThrottle : 0;
+    if (requestedThrottle && !terrainReady) status.textContent = 'LOADING TERRAIN · HOLD POSITION';
     const handbrake = keys.has('Space');
     const steerInput = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+    impactCooldown = Math.max(0, impactCooldown - dt);
+    impactKick = THREE.MathUtils.damp(impactKick, 0, 5, dt);
     const fixedStep = 1 / 120;
     physicsAccumulator += dt;
     while (physicsAccumulator >= fixedStep) {
@@ -652,15 +728,22 @@ async function run() {
       velocity = THREE.MathUtils.clamp(velocity, -5.5, 29);
       steering = THREE.MathUtils.damp(steering, steerInput, 8, fixedStep);
       yaw += steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 0.78) * Math.sign(velocity || 1) * fixedStep;
-      jeep.position.x += -Math.sin(yaw) * velocity * fixedStep;
-      jeep.position.z += -Math.cos(yaw) * velocity * fixedStep;
+      const nextX = jeep.position.x - Math.sin(yaw) * velocity * fixedStep;
+      const nextZ = jeep.position.z - Math.cos(yaw) * velocity * fixedStep;
+      if (terrainHeight(nextX, nextZ) === undefined) { velocity *= .72; }
+      else if (vehicleHitsBuilding(nextX, nextZ, yaw)) {
+        const hitSpeed = Math.abs(velocity);
+        velocity = -Math.sign(velocity) * Math.max(.15, hitSpeed * .18);
+        impactKick = Math.max(impactKick, Math.min(.34, hitSpeed * .013));
+        if (impactCooldown <= 0) { playImpactAudio(Math.min(1, hitSpeed / 18)); impactCooldown = .28; }
+      } else { jeep.position.x = nextX; jeep.position.z = nextZ; }
       physicsAccumulator -= fixedStep;
     }
     jeep.rotation.y = yaw;
 
     const groundHeights = wheels.map(wheel => {
       const p = wheelWorldPosition(wheel);
-      return terrainHeight(p.x, p.z) ?? terrainHeight(jeep.position.x, jeep.position.z) ?? 0;
+      return terrainHeight(p.x, p.z) ?? terrainHeight(jeep.position.x, jeep.position.z) ?? jeep.position.y;
     });
     const ground = groundHeights.reduce((sum, value) => sum + value, 0) / groundHeights.length;
     jeep.position.y = THREE.MathUtils.damp(jeep.position.y, ground, 12, dt);
@@ -668,8 +751,8 @@ async function run() {
     const right = (groundHeights[1] + groundHeights[3]) * 0.5;
     const front = (groundHeights[0] + groundHeights[1]) * 0.5;
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
-    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp((right - left) * 0.18 + steering * Math.min(0.12, Math.abs(velocity) * 0.004), -0.28, 0.28), 7, dt);
-    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp((front - rear) * 0.16, -0.2, 0.2) + throttle * -0.025, 7, dt);
+    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp((right - left) * 0.18 + steering * Math.min(0.12, Math.abs(velocity) * 0.004) + impactKick, -0.42, 0.42), 7, dt);
+    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp((front - rear) * 0.16, -0.2, 0.2) + throttle * -0.025 - impactKick * .5, 7, dt);
     const suspensionSteps = Math.max(1, Math.min(5, Math.ceil(dt * 120)));
     const suspensionStep = dt / suspensionSteps;
     for (let step = 0; step < suspensionSteps; step++) wheels.forEach((wheel, i) => {
