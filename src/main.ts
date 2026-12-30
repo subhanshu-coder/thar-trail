@@ -183,7 +183,8 @@ type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; m
 const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
-let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined; let customSettlementBuilt = false, settlementPalmsPlaced = false, settlementAcaciasPlaced = false, cityInfrastructureBuilt = false, cityBridgeBuilt = false, fortsPlaced = false, bridgeDeckY = 0; const settlementSites: { x: number; z: number; angle: number }[] = [];
+let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined; let cattailStripPrototype: THREE.Object3D | undefined, cattailClumpPrototype: THREE.Object3D | undefined;
+const riverPlantKeys = new Set<string>(); let customSettlementBuilt = false, settlementPalmsPlaced = false, settlementAcaciasPlaced = false, cityInfrastructureBuilt = false, cityBridgeBuilt = false, fortsPlaced = false, bridgeDeckY = 0; const settlementSites: { x: number; z: number; angle: number }[] = [];
 let customWorldReady = false;
 function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
   const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
@@ -476,7 +477,7 @@ function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   const ground = terrainHeight(x, z);
   if (ground === undefined) return undefined;
   if (bridgeDeckY <= 0 || Math.abs(z) > 15) return ground;
-  const distance = Math.abs(x), halfSpan = 26, rampEnd = 80;
+  const distance = Math.abs(x), halfSpan = 34, rampEnd = 110;
   if (distance <= halfSpan) return bridgeDeckY;
   if (distance >= rampEnd) return ground;
   const u = (distance - halfSpan) / (rampEnd - halfSpan), smooth = u * u * (3 - 2 * u);
@@ -484,8 +485,37 @@ function bridgeSurfaceHeight(x: number, z: number): number | undefined {
 }
 function riverCenterAt(z: number) { return 5 * Math.sin((z - 10) * .0015) + 1.8 * Math.sin((z - 10) * .005); }
 function riverHalfWidthAt(z: number) { return 18 + 1.5 * Math.sin(z * .003); }
-function riverSurfaceAt(x: number, z: number) { return (terrainHeight(x, z) ?? 28) + .16; }
+function riverSurfaceAt(x: number, z: number) {
+  const centerX = riverCenterAt(z), centerGround = terrainHeight(centerX, z) ?? terrainHeight(0, z) ?? 28;
+  const bank = terrainHeight(x, z);
+  const channelLevel = centerGround + .42;
+  return bank === undefined ? channelLevel : Math.min(channelLevel, bank + .08);
+}
 function riverSurfaceYAt(x: number, z: number) { return riverSurfaceAt(x, z); }
+function placeRiverCattails() {
+  if (!cattailStripPrototype && !cattailClumpPrototype) return;
+  for (let z = -350; z <= 350; z += 28) {
+    if (Math.abs(z) < 36) continue;
+    const center = riverCenterAt(z), halfWidth = riverHalfWidthAt(z);
+    for (const side of [-1, 1]) {
+      const x = center + side * (halfWidth + 2.8), key = Math.round(x / 4) + ':' + Math.round(z / 4);
+      if (riverPlantKeys.has(key)) continue;
+      const ground = terrainHeight(x, z);
+      if (ground === undefined) continue;
+      const useStrip = cattailStripPrototype && (Math.abs(z) % 56 === 0 || !cattailClumpPrototype);
+      const prototype = useStrip ? cattailStripPrototype : cattailClumpPrototype;
+      if (!prototype) continue;
+      const plant = prototype.clone(true);
+      const bounds = new THREE.Box3().setFromObject(plant), size = bounds.getSize(new THREE.Vector3());
+      const desiredHeight = useStrip ? 2.3 : 1.8, scale = desiredHeight / Math.max(.1, size.y);
+      plant.scale.setScalar(scale);
+      plant.rotation.y = useStrip ? Math.PI / 2 + (side < 0 ? Math.PI : 0) : (z * .17 + side) % (Math.PI * 2);
+      plant.position.set(x, ground - bounds.min.y * scale, z);
+      plant.traverse(node => { if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true; } });
+      scene.add(plant); riverPlantKeys.add(key);
+    }
+  }
+}
 function createRiverFlowTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
@@ -519,13 +549,15 @@ function buildCityInfrastructure() {
   if (!terrainReady) return;
   if (!cityInfrastructureBuilt) {
     const bridgeBase = terrainHeight(0, 0) ?? 20;
-    bridgeDeckY = Math.max(bridgeBase + 2.8, riverSurfaceAt(0, 0) + 2.8);
-    const roadSegments = 320, roadPositions = new Float32Array((roadSegments + 1) * 2 * 3), roadIndices: number[] = [];
+    const bridgeBankLeft = terrainHeight(-38, 0) ?? bridgeBase;
+    const bridgeBankRight = terrainHeight(38, 0) ?? bridgeBase;
+    bridgeDeckY = Math.max(bridgeBase + 3.2, riverSurfaceAt(0, 0) + 3.2, bridgeBankLeft + 1.2, bridgeBankRight + 1.2);
+    const roadSegments = 1000, roadPositions = new Float32Array((roadSegments + 1) * 2 * 3), roadIndices: number[] = [];
     for (let i = 0; i <= roadSegments; i++) {
       const x = -1000 + i * 2000 / roadSegments, roadY = bridgeSurfaceHeight(x, 0) ?? terrainHeight(x, 0) ?? 0;
-      for (let side = 0; side < 2; side++) roadPositions.set([x, roadY + .16, side ? 3.6 : -3.6], (i * 2 + side) * 3);
+      for (let side = 0; side < 2; side++) roadPositions.set([x, roadY + .16, side ? 5.25 : -5.25], (i * 2 + side) * 3);
       const previousX = -1000 + (i - 1) * 2000 / roadSegments;
-      if (i && Math.abs(x) > 27 && Math.abs(previousX) > 27) { const k = i * 2; roadIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+      if (i && Math.abs(x) > 35 && Math.abs(previousX) > 35) { const k = i * 2; roadIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
     }
     const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.BufferAttribute(roadPositions, 3)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
     const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road);
@@ -549,7 +581,7 @@ function buildCityInfrastructure() {
   }
   if (bridgePrototype && !cityBridgeBuilt) {
     const box = new THREE.Box3().setFromObject(bridgePrototype), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
-    const horizontal = Math.max(size.x, size.z), scale = 52 / Math.max(.1, horizontal);
+    const horizontal = Math.max(size.x, size.z), scale = 68 / Math.max(.1, horizontal);
     const root = new THREE.Group(), oriented = new THREE.Group(); root.position.set(0, bridgeDeckY - box.max.y * scale, 0); oriented.rotation.y = size.x >= size.z ? 0 : Math.PI / 2;
     const model = bridgePrototype.clone(true); model.scale.setScalar(scale); model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -578,6 +610,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
+  placeRiverCattails();
   if (terrainHeight(jeep.position.x, jeep.position.z) !== undefined) { terrainReady = true; status.textContent = 'MOUNTAIN CITY READY · DRIVE'; customWorldReady = true; }
   updateRoadElevations(); placeMappedTrees(); buildCustomSettlement();
   const subdivisions = 1;
@@ -783,7 +816,10 @@ function activateVehicle(id: VehicleId) {
   requestedVehicleId = id;
   const spec = vehicleSpecs.find(item => item.id === id)!;
   const asset = vehicleModelAssets.get(id);
-  if (!asset) return activateFallbackVehicle(spec);
+  if (!asset) {
+    vehicleLoadState.textContent = 'LOADING ' + spec.label;
+    return false;
+  }
   if (fallbackVariantNode) {
     body.remove(fallbackVariantNode);
     fallbackVariantNode = undefined;
@@ -969,6 +1005,8 @@ async function run() {
     scene.environment = environment;
     scene.environmentIntensity = 0.65;
   }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
+  void gltfLoader.loadAsync('/assets/cattail-shoreline-strip.glb').then(gltf => { cattailStripPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 shoreline plants unavailable:', error));
+  void gltfLoader.loadAsync('/assets/cattail-clump.glb').then(gltf => { cattailClumpPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 cattail clumps unavailable:', error));
   void gltfLoader.loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); placeSettlementPalms(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
   void gltfLoader.loadAsync('/assets/date-palm-tree.glb').then(gltf => { datePalmPrototype = gltf.scene; placeSettlementPalms(); }).catch(error => console.warn('CC0 date-palm model unavailable; mapped acacia trees remain:', error));
   void gltfLoader.loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
@@ -977,6 +1015,8 @@ async function run() {
   void gltfLoader.loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
   void gltfLoader.loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
   void gltfLoader.loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
+  blockoutParts.forEach(part => { part.visible = false; });
+  vehicleLoadState.textContent = 'LOADING REAL 4×4';
   vehicleSpecs.forEach(spec => {
     void gltfLoader.loadAsync('/assets/' + spec.file).then(gltf => {
       const bounds = new THREE.Box3().setFromObject(gltf.scene);
@@ -1000,8 +1040,8 @@ async function run() {
     }).catch(error => {
       console.error('Playable vehicle model failed to load:', spec.label, error);
       const option = vehicleSelect.querySelector<HTMLOptionElement>('option[value="' + spec.id + '"]');
-      if (option) option.disabled = false;
-      if (requestedVehicleId === spec.id) activateFallbackVehicle(spec);
+      if (option) option.disabled = true;
+      if (requestedVehicleId === spec.id) vehicleLoadState.textContent = 'REAL MODEL FAILED · CHECK NETWORK';
       loadedVehicleCount++;
     });
   });
