@@ -92,9 +92,10 @@ function fictionalElevation(x: number, z: number) {
   const sourceRidge = 132 * Math.exp(-Math.pow((x + 900) / 320, 2)) * Math.exp(-Math.pow(z / 620, 2));
   const lowRollingGround = 13 * Math.exp(-Math.pow((x - 820) / 650, 2)) * (0.75 + 0.25 * Math.sin(z * 0.002));
   const ridgeVariation = 1 + 0.12 * Math.sin(z * 0.0042) + 0.06 * Math.sin(z * 0.009 + x * 0.003);
+  const highwayHill = 48 * Math.exp(-Math.pow((x - 275) / 230, 2) - Math.pow((z + 95) / 300, 2));
   const riverChannel = 28 * Math.exp(-Math.pow(z / 62, 2));
   const rockDetail = Math.sin(z * 0.013 + Math.sin(x * 0.004) * 2) * 1.1 + Math.sin(x * 0.019 + z * 0.007) * .7;
-  return 50 + z * .018 + (northBankRidge + sourceRidge + lowRollingGround) * ridgeVariation - riverChannel + rockDetail;
+  return 50 + z * .018 + (northBankRidge + sourceRidge + lowRollingGround) * ridgeVariation + highwayHill - riverChannel + rockDetail;
 }
 async function streamCustomCity(worldX: number, worldZ: number) {
   const spacing = 20, cols = cells + 1, rows = cells + 1, tileSize = cells * spacing;
