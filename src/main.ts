@@ -168,7 +168,9 @@ const roadCells = new Map<string, number[]>();
 const roadCellSize = 80;
 const roadCellKey = (x: number, z: number) => Math.floor(x / roadCellSize) + ':' + Math.floor(z / roadCellSize);
 const osmRoadMeshes: { mesh: THREE.Mesh; points: [number, number][]; width: number }[] = [];
-const osmBuildings: { mesh: THREE.Group; x: number; z: number }[] = [];
+type OSMBuildingVisual = { mesh: THREE.Group; x: number; z: number; width: number; depth: number; height: number; angle: number; model?: THREE.Group };
+const osmBuildings: OSMBuildingVisual[] = [];
+let housePrototype: THREE.Object3D | undefined;
 type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; minZ: number; maxZ: number };
 const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
@@ -240,8 +242,38 @@ function softGroundAt(x: number, z: number) {
   }
   return true;
 }
+function configureMappedHouseModels() {
+  if (!housePrototype) return;
+  const box = new THREE.Box3().setFromObject(housePrototype), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+  for (const building of osmBuildings) {
+    if (building.model || building.width < 3 || building.depth < 3 || building.width * building.depth > 180) continue;
+    const scale = Math.min(building.width / Math.max(.1, size.x), building.depth / Math.max(.1, size.z), Math.min(4.2, building.height) / Math.max(.1, size.y));
+    if (scale < 1.1) continue;
+    const root = new THREE.Group();
+    root.rotation.y = -building.angle;
+    const model = housePrototype.clone(true);
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    model.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+    root.add(model); scene.add(root); root.visible = false; building.model = root;
+  }
+}
+function updateBuildingLods() {
+  const candidates = osmBuildings.filter(b => b.model && (b.x - jeep.position.x) ** 2 + (b.z - jeep.position.z) ** 2 < 850 ** 2)
+    .sort((a, b) => (a.x - jeep.position.x) ** 2 + (a.z - jeep.position.z) ** 2 - ((b.x - jeep.position.x) ** 2 + (b.z - jeep.position.z) ** 2)).slice(0, 28);
+  const active = new Set(candidates);
+  for (const building of osmBuildings) {
+    const y = terrainHeight(building.x, building.z), houseNear = active.has(building);
+    building.mesh.visible = y !== undefined && !houseNear;
+    if (y !== undefined) building.mesh.position.y = y;
+    if (building.model) {
+      building.model.visible = y !== undefined && houseNear;
+      if (y !== undefined) { building.model.position.set(building.x, y, building.z); }
+    }
+  }
+}
 function updateRoadElevations() {
-  for (const building of osmBuildings) { const y = terrainHeight(building.x, building.z); if (y !== undefined) building.mesh.position.y = y; }
+  updateBuildingLods();
   for (const roadMesh of osmRoadMeshes) {
     const pos = roadMesh.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < roadMesh.points.length; i++) {
@@ -303,15 +335,18 @@ function loadOsmMap() {
       const roof = new THREE.MeshStandardMaterial({ color: tones[(hash + 2) % tones.length], roughness: .98 });
       const mesh = new THREE.Mesh(geometry, [wall, roof]);
       const y = terrainHeight(center[0], center[1]);
-      const buildingGroup = new THREE.Group(); buildingGroup.position.y = y ?? 0; scene.add(buildingGroup);
-      mesh.position.y = 0; mesh.castShadow = true; mesh.receiveShadow = true; buildingGroup.add(mesh); osmBuildings.push({ mesh: buildingGroup, x: center[0], z: center[1] });
+      const buildingGroup = new THREE.Group(); buildingGroup.position.y = y ?? 0; buildingGroup.visible = y !== undefined; scene.add(buildingGroup);
+      mesh.position.y = 0; mesh.castShadow = true; mesh.receiveShadow = true; buildingGroup.add(mesh);
       let longest = 0, edgeA = f.points[0], edgeB = f.points[1];
       for (let i = 0; i < f.points.length; i++) {
         const a = f.points[i], b = f.points[(i + 1) % f.points.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (length > longest) { longest = length; edgeA = a; edgeB = b; }
       }
+      const angle = longest > .01 ? Math.atan2(edgeB[1] - edgeA[1], edgeB[0] - edgeA[0]) : 0;
+      const axisX = Math.cos(angle), axisZ = Math.sin(angle);
+      const along = solidPoints.map(p => p[0] * axisX + p[1] * axisZ), across = solidPoints.map(p => -p[0] * axisZ + p[1] * axisX);
+      osmBuildings.push({ mesh: buildingGroup, x: center[0], z: center[1], width: Math.max(...along) - Math.min(...along), depth: Math.max(...across) - Math.min(...across), height: h, angle });
       if (longest > 2.5) {
-        const angle = Math.atan2(edgeB[1] - edgeA[1], edgeB[0] - edgeA[0]);
         const mx = (edgeA[0] + edgeB[0]) * .5, mz = (edgeA[1] + edgeB[1]) * .5;
         const nx = -(edgeB[1] - edgeA[1]) / longest, nz = (edgeB[0] - edgeA[0]) / longest;
         const outward = (mx - center[0]) * nx + (mz - center[1]) * nz >= 0 ? 1 : -1;
@@ -358,7 +393,7 @@ function loadOsmMap() {
     const roadCount = (map.features || []).filter(f => f.type === 'road').length;
     status.textContent = roadCount ? `COPERNICUS · ${roadCount} OSM ROADS` : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
     status.classList.add('ready');
-    updateRoadElevations(); placeMappedTrees();
+    configureMappedHouseModels(); updateRoadElevations(); placeMappedTrees();
     if (vehicleHitsBuilding(jeep.position.x, jeep.position.z, yaw)) {
       let found = false;
       for (let radius = 3; radius <= 48 && !found; radius += 3) for (let step = 0; step < 24 && !found; step++) {
@@ -659,6 +694,7 @@ async function run() {
     scene.environmentIntensity = 0.65;
   }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
   void new GLTFLoader().loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
+  void new GLTFLoader().loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; configureMappedHouseModels(); updateBuildingLods(); }).catch(error => console.warn('CC0 Indian house model unavailable; using OSM footprint-based buildings:', error));
   void new GLTFLoader().loadAsync('/assets/off-road-4x4-vehicle.glb').then(gltf => {
     const vehicle = gltf.scene;
     const bounds = new THREE.Box3().setFromObject(vehicle);
@@ -855,6 +891,6 @@ async function run() {
   frame();
   addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
   setInterval(() => worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z }), 350);
-  setInterval(() => { drawLocalMap(minimap, 1800); if (!mapOverlay.hidden) drawLocalMap(largeMap, mapRange); }, 250);
+  setInterval(() => { drawLocalMap(minimap, 1800); if (!mapOverlay.hidden) drawLocalMap(largeMap, mapRange); updateBuildingLods(); }, 250);
 }
 void run().catch(showFatalError);
