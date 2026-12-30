@@ -22,20 +22,20 @@ const rpmBar = document.querySelector<HTMLElement>('#rpmBar')!;
 const mode = document.querySelector<HTMLDivElement>('#renderMode')!;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#d8a46f');
-scene.fog = new THREE.FogExp2('#d9aa7b', 0.000027);
+scene.fog = new THREE.FogExp2('#cfb99d', 0.000009);
 const sky = new Sky();
 sky.scale.setScalar(120000);
-sky.material.uniforms.turbidity.value = 7;
-sky.material.uniforms.rayleigh.value = 2.4;
-sky.material.uniforms.mieCoefficient.value = 0.004;
+sky.material.uniforms.turbidity.value = 3.2;
+sky.material.uniforms.rayleigh.value = 2.8;
+sky.material.uniforms.mieCoefficient.value = 0.0012;
 sky.material.uniforms.mieDirectionalG.value = 0.82;
 const sunVector = new THREE.Vector3();
-sunVector.setFromSphericalCoords(1, THREE.MathUtils.degToRad(78), THREE.MathUtils.degToRad(210));
+sunVector.setFromSphericalCoords(1, THREE.MathUtils.degToRad(48), THREE.MathUtils.degToRad(210));
 sky.material.uniforms.sunPosition.value.copy(sunVector);
 scene.add(sky);
-const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.5, 35000);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.5, 35000);
 scene.add(new THREE.HemisphereLight(0xffe5c5, 0x695343, 1.35));
-const sun = new THREE.DirectionalLight(0xffd8a5, 3.5);
+const sun = new THREE.DirectionalLight(0xffebce, 3.1);
 sun.position.copy(sunVector.clone().multiplyScalar(5000));
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -66,8 +66,8 @@ const cloudMaterial = new THREE.SpriteMaterial({ map: cloudTexture, transparent:
 const clouds: THREE.Sprite[] = [];
 for (let i = 0; i < 5; i++) {
   const cloud = new THREE.Sprite(cloudMaterial);
-  cloud.position.set(-4800 - i * 8500, 820 + (i % 2) * 220, -1700 + (i % 3) * 1500);
-  cloud.scale.set(4300, 1500, 1);
+  cloud.position.set(-2600 - i * 5200, 1850 + (i % 2) * 520, -2200 + (i % 3) * 1800);
+  cloud.scale.set(2400 + (i % 3) * 420, 780 + (i % 2) * 190, 1);
   scene.add(cloud); clouds.push(cloud);
 }
 
@@ -334,12 +334,12 @@ async function run() {
     const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     cameraLook.copy(jeep.position).add(new THREE.Vector3(0, cameraStyle === 'chase' ? 1.2 : 1.85, 0));
     if (cameraStyle === 'chase') {
-      cameraGoal.copy(jeep.position).addScaledVector(forward, -7.5).add(new THREE.Vector3(3.2, 3, 0));
+      cameraGoal.copy(jeep.position).addScaledVector(forward, -6.0).add(new THREE.Vector3(2.1, 2.45, 0));
     } else {
       cameraGoal.copy(jeep.position).addScaledVector(forward, 0.4).add(new THREE.Vector3(0, 1.85, 0));
     }
     camera.position.lerp(cameraGoal, 1 - Math.exp(-4.2 * dt));
-    camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'chase' ? 9 : 20));
+    camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'chase' ? 4.5 : 20));
     camera.position.lerp(lastCamera, 0); lastCamera.copy(camera.position);
     contactShadow.position.set(jeep.position.x, jeep.position.y + .025, jeep.position.z);
 
