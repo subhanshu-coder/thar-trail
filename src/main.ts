@@ -310,34 +310,80 @@ function placeSettlementPalms() {
     settlementAcaciasPlaced = true;
   }
 }
+function registerCityRoad(points: [number, number][], width: number, highway: string) {
+  const index = worldRoads.length, xs = points.map(point => point[0]), zs = points.map(point => point[1]);
+  worldRoads.push({ points, width, surface: 'asphalt', highway, minX: Math.min(...xs) - width / 2, maxX: Math.max(...xs) + width / 2, minZ: Math.min(...zs) - width / 2, maxZ: Math.max(...zs) + width / 2 });
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / roadCellSize));
+    for (let step = 0; step <= steps; step++) {
+      const u = step / steps, key = roadCellKey(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u), cell = roadCells.get(key) || [];
+      if (!cell.includes(index)) { cell.push(index); roadCells.set(key, cell); }
+    }
+  }
+}
+function buildCityStreetNetwork() {
+  if (!cityInfrastructureBuilt || cityStreetGroup) return;
+  const group = new THREE.Group(), material = makeRoadSurfaceMaterial();
+  const spine: THREE.Vector3[] = [];
+  for (let z = 100; z <= 660; z += 5) spine.push(new THREE.Vector3(-150, 0, z));
+  addRoadRibbon(group, spine, 6.5, .16, material); addRoadMarkings(group, spine, 3.25);
+  registerCityRoad(spine.map(point => [point.x, point.z]), 6.5, 'secondary');
+  for (const z of [160, 280, 400, 520, 640]) {
+    const street: THREE.Vector3[] = [];
+    for (let x = -150; x <= -3; x += 5) street.push(new THREE.Vector3(x, 0, z));
+    addRoadRibbon(group, street, 6.5, .16, material); addRoadMarkings(group, street, 3.25);
+    registerCityRoad(street.map(point => [point.x, point.z]), 6.5, 'tertiary');
+  }
+  scene.add(group); cityStreetGroup = group;
+}
+function placeCityLandmark(prototype: THREE.Object3D | undefined, key: string, x: number, z: number, targetHeight: number, yaw = 0) {
+  if (!prototype || !terrainReady || placedCityLandmarks.has(key)) return;
+  const box = new THREE.Box3().setFromObject(prototype), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+  const ground = terrainHeight(x, z); if (ground === undefined) return;
+  const scale = targetHeight / Math.max(.1, size.y), root = new THREE.Group();
+  root.position.set(x, ground + .12, z); root.rotation.y = yaw;
+  const model = prototype.clone(true); model.scale.setScalar(scale);
+  model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+  markLinkedModel(model); root.add(model); scene.add(root);
+  addHouseCollision(x, z, size.x * scale * .55, size.z * scale * .55, yaw);
+  placedCityLandmarks.add(key);
+}
+function placeCityLandmarks() {
+  if (!terrainReady) return;
+  placeCityLandmark(apartmentPrototype, 'apartment:1', -218, 190, 20, 0);
+  placeCityLandmark(apartmentPrototype, 'apartment:2', -218, 420, 20, 0);
+  placeCityLandmark(apartmentPrototype, 'apartment:3', -218, 610, 20, 0);
+  placeCityLandmark(castleKeepPrototype, 'castle-keep', -360, 370, 28, -.2);
+}
 function buildCustomSettlement() {
   if (customSettlementBuilt || !customWorldReady || !terrainReady || !housePrototype || !adobeHousePrototype || !haveliPrototype) return;
   const houseBox = new THREE.Box3().setFromObject(housePrototype), adobeBox = new THREE.Box3().setFromObject(adobeHousePrototype), haveliBox = new THREE.Box3().setFromObject(haveliPrototype);
   const models = [{ template: housePrototype, box: houseBox }, { template: adobeHousePrototype, box: adobeBox }, { template: haveliPrototype, box: haveliBox }];
   const built = [];
-  for (let row = 0; row < 19; row++) for (const side of [-1, 1]) {
-    const x = -432 + row * 48 + side * 4, z = side * 38;
-    if (Math.abs(x) < 74 && Math.abs(z) < 100) continue;
-    const modelIndex = (row + (side > 0 ? 1 : 0)) % models.length, item = models[modelIndex];
-    const size = item.box.getSize(new THREE.Vector3());
-    const targetHeight = modelIndex === 2 ? 10 : modelIndex === 1 ? 7.5 : 8.5;
-    const scale = targetHeight / Math.max(.1, size.y), width = size.x * scale, depth = size.z * scale;
-    const heights = [[0,0],[-width*.48,-depth*.48],[width*.48,-depth*.48],[width*.48,depth*.48],[-width*.48,depth*.48]]
-      .map(([dx,dz]) => terrainHeight(x + dx, z + dz)).filter((v): v is number => v !== undefined);
-    if (heights.length < 3 || Math.max(...heights) - Math.min(...heights) > 3.2) continue;
-    const y = Math.max(...heights) + .12, angle = side > 0 ? Math.PI : 0, root = new THREE.Group();
-    root.position.set(x, y, z); root.rotation.y = angle;
-    const model = item.template.clone(true), center = item.box.getCenter(new THREE.Vector3());
-    model.scale.setScalar(scale); model.position.set(-center.x * scale, -item.box.min.y * scale, -center.z * scale);
-    model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
-    root.add(model); scene.add(root);
-    addHouseCollision(x, z, width * .56, depth * .56, angle);
-    settlementSites.push({ x, z, angle }); built.push(root);
+  for (let row = 0; row < 12; row++) {
+    const z = 100 + row * 48;
+    for (const side of [-1, 1]) for (let column = 0; column < 2; column++) {
+      const x = side * (20 + column * 23), modelIndex = (row + column + (side > 0 ? 1 : 0)) % models.length, item = models[modelIndex];
+      const size = item.box.getSize(new THREE.Vector3()), targetHeight = modelIndex === 2 ? 10 : modelIndex === 1 ? 7.5 : 8.5;
+      const scale = targetHeight / Math.max(.1, size.y), width = size.x * scale, depth = size.z * scale;
+      const heights = [[0,0],[-width*.48,-depth*.48],[width*.48,-depth*.48],[width*.48,depth*.48],[-width*.48,depth*.48]]
+        .map(([dx,dz]) => terrainHeight(x + dx, z + dz)).filter((v): v is number => v !== undefined);
+      if (heights.length < 3 || Math.max(...heights) - Math.min(...heights) > 3.2) continue;
+      const y = Math.max(...heights) + .12, angle = side > 0 ? Math.PI : 0, root = new THREE.Group();
+      root.position.set(x, y, z); root.rotation.y = angle;
+      const model = item.template.clone(true), center = item.box.getCenter(new THREE.Vector3());
+      model.scale.setScalar(scale); model.position.set(-center.x * scale, -item.box.min.y * scale, -center.z * scale);
+      model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+      root.add(model); scene.add(root);
+      addHouseCollision(x, z, width * .56, depth * .56, angle);
+      settlementSites.push({ x, z, angle }); built.push(root);
+    }
   }
   customSettlementBuilt = true;
-  placeSettlementPalms();
-  status.textContent = built.length ? `CUSTOM CITY · ${built.length} LARGE 3D HOMES · RIVER BRIDGE` : 'CUSTOM CITY · MAIN STREET READY';
-  console.info('Fictional mountain city built:', built.length, 'full-size 3D homes in roadside rows'); placeCityForts();
+  placeSettlementPalms(); buildCityStreetNetwork(); placeCityLandmarks();
+  status.textContent = built.length ? `CUSTOM CITY · ${built.length} HOMES · APARTMENTS · KEEP` : 'CITY MAIN STREET READY';
+  console.info('Fictional city built:', built.length, 'houses plus apartments, castle, and connected streets');
+  placeCityForts();
 }
 function placeCityForts() {
   if (fortsPlaced || !terrainReady || !hillFortPrototype || !redFortPrototype) return;
@@ -722,7 +768,7 @@ function buildCityInfrastructure() {
     const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, roughness: .17, metalness: .04, transparent: true, opacity: .74, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
     water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
     cityInfrastructureBuilt = true;
-    buildHillLoopRoad();
+    buildHillLoopRoad(); buildCityStreetNetwork();
   }
   if (bridgePrototype && !cityBridgeBuilt) {
     const box = new THREE.Box3().setFromObject(bridgePrototype), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
@@ -830,15 +876,14 @@ function makeStraightSamples(centerZ: number, length: number, step: number) {
 function addRoadMarkings(group: THREE.Group, samples: THREE.Vector3[], halfWidth: number) {
   const yellow = new THREE.MeshStandardMaterial({ color: '#f0c52f', roughness: .75, metalness: .01, side: THREE.DoubleSide });
   const white = new THREE.MeshStandardMaterial({ color: '#e4e3de', roughness: .78, metalness: .01, side: THREE.DoubleSide });
-  addRoadRibbon(group, samples, .105, .20, yellow);
-  const centerSamplesLeft = samples.map(point => point.clone().add(new THREE.Vector3(-.17, 0, 0)));
-  const centerSamplesRight = samples.map(point => point.clone().add(new THREE.Vector3(.17, 0, 0)));
-  addRoadRibbon(group, centerSamplesLeft, .09, .205, yellow);
-  addRoadRibbon(group, centerSamplesRight, .09, .205, yellow);
-  const left = samples.map(point => point.clone().add(new THREE.Vector3(-halfWidth + .25, 0, 0)));
-  const right = samples.map(point => point.clone().add(new THREE.Vector3(halfWidth - .25, 0, 0)));
-  addRoadRibbon(group, left, .12, .21, white);
-  addRoadRibbon(group, right, .12, .21, white);
+  const offset = (distance: number) => samples.map((point, index) => {
+    const before = samples[Math.max(0, index - 1)], after = samples[Math.min(samples.length - 1, index + 1)];
+    const dx = after.x - before.x, dz = after.z - before.z, length = Math.max(.001, Math.hypot(dx, dz));
+    return point.clone().add(new THREE.Vector3(-dz / length * distance, 0, dx / length * distance));
+  });
+  addRoadRibbon(group, offset(-.17), .09, .205, yellow); addRoadRibbon(group, offset(.17), .09, .205, yellow);
+  addRoadRibbon(group, offset(-halfWidth + .25), .12, .21, white);
+  addRoadRibbon(group, offset(halfWidth - .25), .12, .21, white);
 }
 function buildExpressRoadSections() {
   if (!cityInfrastructureBuilt) return;
