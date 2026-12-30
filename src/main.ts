@@ -84,17 +84,22 @@ for (let i = 0; i < 34; i++) {
 const meshes = new Map<string, THREE.Mesh>();
 const terrainTiles = new Map<string, TerrainTile>();
 
-function proceduralTexture(kind: 'albedo' | 'normal' | 'roughness') {
+function proceduralTexture(kind: 'albedo' | 'normal' | 'roughness' | 'ao') {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
   const image = ctx.createImageData(512, 512);
   let seed = 19650423;
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < 512 * 512; i++) {
-    const noise = random() - .5;
-    if (kind === 'albedo') { const value = Math.round(224 + noise * 42); image.data.set([value, Math.round(value * .98), Math.round(value * .92), 255], i * 4); }
-    else if (kind === 'normal') { const value = Math.round(127 + noise * 28); image.data.set([value, Math.round(128 + noise * 20), 246, 255], i * 4); }
-    else { const value = Math.round(224 + noise * 35); image.data.set([value, value, value, 255], i * 4); }
+    const noise = random() - .5, x = i % 512, y = Math.floor(i / 512);
+    const h = (u: number, v: number) => Math.sin(u * .049 + Math.sin(v * .023) * 1.4) * .25 + Math.sin(v * .15 + u * .045) * .07 + Math.sin(u * .011 - v * .017) * .45;
+    if (kind === 'albedo') { const ripple = Math.sin(x * .048 + Math.sin(y * .022) * 1.2); const value = Math.round(215 + noise * 54 + ripple * 12); image.data.set([value, Math.round(value * .92), Math.round(value * .79), 255], i * 4); }
+    else if (kind === 'normal') {
+      const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1);
+      const nx = -dx * 2.5, ny = -dy * 2.5, nz = 1, length = Math.hypot(nx, ny, nz);
+      image.data.set([Math.round((nx / length * .5 + .5) * 255), Math.round((ny / length * .5 + .5) * 255), Math.round((nz / length * .5 + .5) * 255), 255], i * 4);
+    } else if (kind === 'roughness') { const value = Math.round(198 + noise * 58 + Math.sin(x * .08 + y * .03) * 9); image.data.set([value, value, value, 255], i * 4); }
+    else { const cavity = Math.max(0, h(x + 1, y) + h(x - 1, y) + h(x, y + 1) + h(x, y - 1) - 4 * h(x, y)); const value = Math.round(246 - cavity * 70 - Math.abs(noise) * 12); image.data.set([value, value, value, 255], i * 4); }
   }
   ctx.putImageData(image, 0, 0);
   if (kind === 'albedo') {
