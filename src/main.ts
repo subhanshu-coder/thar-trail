@@ -456,7 +456,7 @@ function terrainHeight(x: number, z: number): number | undefined {
     const b = tile.samples[z0 * tile.cols + x0 + 1] - tile.originElevation + surfaceDetail(tile.x + (x0 + 1) * tile.spacingX, tile.z + z0 * tile.spacingZ);
     const c = tile.samples[(z0 + 1) * tile.cols + x0] - tile.originElevation + surfaceDetail(tile.x + x0 * tile.spacingX, tile.z + (z0 + 1) * tile.spacingZ);
     const d = tile.samples[(z0 + 1) * tile.cols + x0 + 1] - tile.originElevation + surfaceDetail(tile.x + (x0 + 1) * tile.spacingX, tile.z + (z0 + 1) * tile.spacingZ);
-    return fx + fz <= 1 ? a * (1 - fx - fz) + b * fx + c * fz : b * (1 - fz) + c * (1 - fx) + d * (fx + fz - 1);
+    return (fx + fz <= 1 ? a * (1 - fx - fz) + b * fx + c * fz : b * (1 - fz) + c * (1 - fx) + d * (fx + fz - 1)) - rutDepthAt(x, z);
   }
   return undefined;
 }
