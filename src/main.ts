@@ -334,14 +334,17 @@ function loadOsmMap() {
         const minZ = Math.floor(Math.min(a[1], b[1]) / roadCellSize), maxZ = Math.floor(Math.max(a[1], b[1]) / roadCellSize);
         for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) { const key = cx + ':' + cz, list = roadCells.get(key) || []; list.push(index); roadCells.set(key, list); }
       }
-      const positions = new Float32Array(road.points.length * 2 * 3), indices: number[] = [];
+      const positions = new Float32Array(road.points.length * 2 * 3), uvs = new Float32Array(road.points.length * 2 * 2), indices: number[] = [];
+      let distance = 0;
       for (let j = 0; j < road.points.length; j++) {
+        if (j) distance += Math.hypot(road.points[j][0] - road.points[j - 1][0], road.points[j][1] - road.points[j - 1][1]);
         const prev = road.points[Math.max(0, j - 1)], next = road.points[Math.min(road.points.length - 1, j + 1)];
         const dx = next[0] - prev[0], dz = next[1] - prev[1], len = Math.hypot(dx, dz) || 1, nx = -dz / len * road.width / 2, nz = dx / len * road.width / 2;
         positions.set([road.points[j][0] + nx, 0, road.points[j][1] + nz, road.points[j][0] - nx, 0, road.points[j][1] - nz], j * 6);
+        uvs.set([distance / 8, 0, distance / 8, 1], j * 4);
         if (j) { const k = j * 2; indices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
       }
-      const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geometry.setIndex(indices);
+      const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); geometry.setIndex(indices);
       const soft = !hardRoad(road.surface, road.highway);
       const color = soft ? (road.surface.includes('gravel') ? '#8b806d' : '#9e8764') : '#464744';
       const material = new THREE.MeshStandardMaterial({ color, map: soft ? sandAlbedo : null, normalMap: soft ? sandNormal : null, roughnessMap: soft ? sandRoughness : null, roughness: soft ? .97 : .9, side: THREE.DoubleSide });
