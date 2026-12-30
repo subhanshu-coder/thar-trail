@@ -195,9 +195,11 @@ function updateRoadElevations() {
     for (let i = 0; i < roadMesh.points.length; i++) {
       const [x, z] = roadMesh.points[i], prev = roadMesh.points[Math.max(0, i - 1)], next = roadMesh.points[Math.min(roadMesh.points.length - 1, i + 1)];
       const dx = next[0] - prev[0], dz = next[1] - prev[1], len = Math.hypot(dx, dz) || 1, nx = -dz / len * roadMesh.width / 2, nz = dx / len * roadMesh.width / 2;
-      const y = terrainHeight(x, z);
-      if (y === undefined) continue;
-      pos.setXYZ(i * 2, x + nx, y + .045, z + nz); pos.setXYZ(i * 2 + 1, x - nx, y + .045, z - nz);
+      const centerY = terrainHeight(x, z);
+      if (centerY === undefined) continue;
+      const leftY = terrainHeight(x + nx, z + nz) ?? centerY;
+      const rightY = terrainHeight(x - nx, z - nz) ?? centerY;
+      pos.setXYZ(i * 2, x + nx, leftY + .055, z + nz); pos.setXYZ(i * 2 + 1, x - nx, rightY + .055, z - nz);
     }
     pos.needsUpdate = true;
     roadMesh.mesh.geometry.computeVertexNormals();
@@ -237,9 +239,35 @@ function loadOsmMap() {
       f.points.forEach((p: [number, number], i: number) => i ? shape.lineTo(p[0], -p[1]) : shape.moveTo(p[0], -p[1])); shape.closePath();
       const h = Number(f.height) || 3.2; const geometry = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 1 }); geometry.rotateX(-Math.PI / 2);
       const center = f.points.reduce((a: [number, number], p: [number, number]) => [a[0] + p[0] / f.points.length, a[1] + p[1] / f.points.length], [0, 0]);
+      const hash = Math.abs(Number(f.id) || 0) % 5;
+      const tones = ['#a97d55', '#b48960', '#bd9167', '#a87a52', '#c09970'];
+      const wall = new THREE.MeshStandardMaterial({ color: tones[hash], roughness: .96 });
+      const roof = new THREE.MeshStandardMaterial({ color: tones[(hash + 2) % tones.length], roughness: .98 });
+      const mesh = new THREE.Mesh(geometry, [wall, roof]);
       const y = terrainHeight(center[0], center[1]);
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#b39a73', roughness: .96 }));
       mesh.position.y = y ?? 0; mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); osmBuildings.push({ mesh, x: center[0], z: center[1] });
+      let longest = 0, edgeA = f.points[0], edgeB = f.points[1];
+      for (let i = 0; i < f.points.length; i++) {
+        const a = f.points[i], b = f.points[(i + 1) % f.points.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (length > longest) { longest = length; edgeA = a; edgeB = b; }
+      }
+      if (longest > 2.5) {
+        const angle = Math.atan2(edgeB[1] - edgeA[1], edgeB[0] - edgeA[0]);
+        const mx = (edgeA[0] + edgeB[0]) * .5, mz = (edgeA[1] + edgeB[1]) * .5;
+        const nx = -(edgeB[1] - edgeA[1]) / longest, nz = (edgeB[0] - edgeA[0]) / longest;
+        const outward = (mx - center[0]) * nx + (mz - center[1]) * nz >= 0 ? 1 : -1;
+        const faceX = mx + nx * outward * .035, faceZ = mz + nz * outward * .035;
+        const door = new THREE.Mesh(new THREE.BoxGeometry(.78, Math.min(1.9, h * .68), .065), new THREE.MeshStandardMaterial({ color: '#49382a', roughness: .9 }));
+        door.position.set(faceX, (y ?? 0) + Math.min(.95, h * .34), faceZ); door.rotation.y = -angle; scene.add(door);
+        if (longest > 5) {
+          const windowMat = new THREE.MeshStandardMaterial({ color: '#3a3832', roughness: .78, metalness: .08 });
+          for (const side of [-1, 1]) {
+            const windowMesh = new THREE.Mesh(new THREE.BoxGeometry(.62, .55, .05), windowMat);
+            windowMesh.position.set(mx + Math.cos(angle) * side * Math.min(1.35, longest * .22) + nx * outward * .045, (y ?? 0) + Math.min(h * .68, 2.25), mz + Math.sin(angle) * side * Math.min(1.35, longest * .22) + nz * outward * .045);
+            windowMesh.rotation.y = -angle; scene.add(windowMesh);
+          }
+        }
+      }
     }
     for (const f of map.features || []) if (f.type === 'road' && Array.isArray(f.points) && f.points.length > 1) {
       const xs = f.points.map((p: [number, number]) => p[0]), zs = f.points.map((p: [number, number]) => p[1]);
@@ -260,7 +288,8 @@ function loadOsmMap() {
       }
       const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geometry.setIndex(indices);
       const soft = !hardRoad(road.surface, road.highway);
-      const material = new THREE.MeshStandardMaterial({ color: soft ? '#92734f' : '#514d46', roughness: soft ? .98 : .86, side: THREE.DoubleSide });
+      const color = soft ? (road.surface.includes('gravel') ? '#8b806d' : '#9e8764') : '#464744';
+      const material = new THREE.MeshStandardMaterial({ color, map: soft ? sandAlbedo : null, normalMap: soft ? sandNormal : null, roughnessMap: soft ? sandRoughness : null, roughness: soft ? .97 : .9, side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
       osmRoadMeshes.push({ mesh, points: road.points, width: road.width });
     }
@@ -559,16 +588,27 @@ async function run() {
     vehicle.scale.setScalar(scale);
     vehicle.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
     vehicle.rotation.y = Math.PI;
-    for (const child of [...body.children]) child.visible = false;
-    wheels.forEach(wheel => { wheel.pivot.visible = true; });
-    body.add(vehicle);
+    vehicle.updateMatrixWorld(true);
+    const modelBounds = new THREE.Box3().setFromObject(vehicle);
+    const modelSize = modelBounds.getSize(new THREE.Vector3());
+    const modelCenter = modelBounds.getCenter(new THREE.Vector3());
+    const hiddenStaticWheels = new Set<THREE.Object3D>();
     vehicle.traverse(object => {
-      if (object instanceof THREE.Mesh) {
-        object.castShadow = true;
-        object.receiveShadow = true;
-        if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
-      }
+      if (!(object instanceof THREE.Mesh)) return;
+      const wheelNamed = /(wheel|tire|tyre|rim)/i.test(object.name);
+      const box = new THREE.Box3().setFromObject(object), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+      const dimensions = [size.x, size.y, size.z].sort((a, b) => a - b);
+      const wheelShaped = dimensions[0] < dimensions[2] * .62 && dimensions[1] > dimensions[2] * .66 && center.y < modelBounds.min.y + modelSize.y * .56 && Math.abs(center.x - modelCenter.x) > modelSize.x * .2;
+      if (wheelNamed || wheelShaped) { object.visible = false; hiddenStaticWheels.add(object); }
+      object.castShadow = true;
+      object.receiveShadow = true;
+      if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
     });
+    for (const child of [...body.children]) child.visible = false;
+    const animatedWheelsUsable = hiddenStaticWheels.size >= 4;
+    wheels.forEach(wheel => { wheel.pivot.visible = animatedWheelsUsable; });
+    body.add(vehicle);
+    console.info('Vehicle wheel audit:', hiddenStaticWheels.size, 'static wheel meshes hidden; animated four-wheel set', animatedWheelsUsable ? 'enabled' : 'disabled to prevent duplicates');
   }).catch(error => console.warn('CC0 off-road vehicle unavailable; retaining the local jeep blockout:', error));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.setSize(innerWidth, innerHeight);
