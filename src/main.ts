@@ -647,7 +647,7 @@ function addCityMainRoad() {
   customWorldReady = true;
 }
 function buildCityInfrastructure() {
-  if (!terrainReady) return;
+  if (!terrainReady || terrainHeight(0, 820) === undefined || terrainHeight(0, -1000) === undefined) return;
   if (!cityInfrastructureBuilt) {
     const bridgeBase = terrainHeight(0, 0) ?? 20;
     const bridgeBankLeft = terrainHeight(-38, 0) ?? bridgeBase;
@@ -893,7 +893,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   placeRiverCattails();
   placeRiverEdgeDetails();
   if (terrainHeight(jeep.position.x, jeep.position.z) !== undefined) { terrainReady = true; status.textContent = 'MOUNTAIN CITY READY · DRIVE'; customWorldReady = true; }
-  updateRoadElevations(); placeMappedTrees(); buildCustomSettlement();
+  updateRoadElevations(); placeMappedTrees(); buildCityInfrastructure(); placeLinkedLandscapeModels(); buildCustomSettlement();
   const subdivisions = 1;
   const cols = (data.cols - 1) * subdivisions + 1;
   const rows = (data.rows - 1) * subdivisions + 1;
