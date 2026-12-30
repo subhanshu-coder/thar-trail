@@ -793,8 +793,11 @@ function activateVehicle(id: VehicleId) {
 vehicleSelect.addEventListener('change', () => activateVehicle(vehicleSelect.value as VehicleId));
 document.addEventListener('keydown', event => {
   if (event.code === 'KeyV' && !event.repeat) {
-    const index = vehicleSpecs.findIndex(spec => spec.id === requestedVehicleId);
-    activateVehicle(vehicleSpecs[(index + 1) % vehicleSpecs.length].id);
+    const available = vehicleSpecs.filter(spec => vehicleModelAssets.has(spec.id));
+    if (available.length) {
+      const index = available.findIndex(spec => spec.id === requestedVehicleId);
+      activateVehicle(available[(index + 1) % available.length].id);
+    }
   }
 });
 
@@ -920,14 +923,36 @@ async function run() {
   void new GLTFLoader().loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/steel-truss-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
+  blockoutParts.forEach(part => { part.visible = false; });
   vehicleSpecs.forEach(spec => {
     void new GLTFLoader().loadAsync('/assets/' + spec.file).then(gltf => {
-      vehicleModelAssets.set(spec.id, gltf.scene);
-      console.info('Prepared playable vehicle model:', spec.label, spec.file);
+      const bounds = new THREE.Box3().setFromObject(gltf.scene);
+      const wheelNames: string[] = [], steerNames: string[] = [];
+      gltf.scene.traverse(object => {
+        if (object instanceof THREE.Mesh) {
+          object.castShadow = true; object.receiveShadow = true;
+          if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
+        }
+        const name = object.name.toLowerCase();
+        if (/wheel[_\s-]*(fl|fr|rl|rr)/i.test(name)) wheelNames.push(object.name);
+        if (/steer[_\s-]*(fl|fr)/i.test(name)) steerNames.push(object.name);
+      });
+      vehicleModelAssets.set(spec.id, { prototype: gltf.scene, size: bounds.getSize(new THREE.Vector3()), center: bounds.getCenter(new THREE.Vector3()), minY: bounds.min.y, wheelNames, steerNames });
+      loadedVehicleCount++;
+      const option = vehicleSelect.querySelector<HTMLOptionElement>('option[value="' + spec.id + '"]');
+      if (option) option.disabled = false;
+      console.info('Preloaded playable vehicle:', spec.label, 'with', wheelNames.length, 'wheel pivots');
       if (requestedVehicleId === spec.id) activateVehicle(spec.id);
+      else if (!currentVehicleNode) vehicleLoadState.textContent = 'PRELOADING ' + loadedVehicleCount + '/' + vehicleSpecs.length;
     }).catch(error => {
       console.error('Playable vehicle model failed to load:', spec.label, error);
-      if (requestedVehicleId === spec.id) vehicleLoadState.textContent = 'MODEL FAILED · DEMO BODY';
+      const option = vehicleSelect.querySelector<HTMLOptionElement>('option[value="' + spec.id + '"]');
+      if (option) option.disabled = true;
+      if (requestedVehicleId === spec.id && !currentVehicleNode) {
+        blockoutParts.forEach(part => { part.visible = true; });
+        vehicleLoadState.textContent = 'MODEL FAILED · DEMO BODY';
+      }
+      loadedVehicleCount++;
     });
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
