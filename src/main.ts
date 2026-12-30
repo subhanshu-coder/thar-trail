@@ -1281,8 +1281,13 @@ function activateVehicle(id: VehicleId) {
   for (const code of order) {
     const candidates = wheelCandidates.get(code) || [];
     if (!candidates.length) continue;
-    const depth = (object: THREE.Object3D) => { let value = 0, parent = object.parent; while (parent && parent !== model) { value++; parent = parent.parent; } return value; };
-    const object = [...candidates].sort((a, b) => depth(a) - depth(b))[0];
+    const containsAll = (ancestor: THREE.Object3D) => candidates.every(candidate => {
+      let current: THREE.Object3D | null = candidate;
+      while (current && current !== model) { if (current === ancestor) return true; current = current.parent; }
+      return current === ancestor;
+    });
+    let object = candidates[0], parent = object.parent;
+    while (parent && parent !== model && containsAll(parent)) { object = parent; parent = parent.parent; }
     const point = object.getWorldPosition(new THREE.Vector3()); body.worldToLocal(point);
     pivotPositions.set(code, point.clone());
     const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
