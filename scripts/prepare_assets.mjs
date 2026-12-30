@@ -11,8 +11,8 @@ const files = [
     signature: Buffer.from('#?RADIANCE')
   },
   {
-    name: 'off-road-4x4-vehicle.glb',
-    url: 'https://mint.gg/free-3d-models/download/off-road-4x4-vehicle.glb',
+    name: 'green-off-road-4x4.glb',
+    url: 'https://mint.gg/free-3d-models/download/green-off-road-4x4.glb',
     signature: Buffer.from('glTF')
   },
   {
@@ -23,6 +23,16 @@ const files = [
   {
     name: 'date-palm-tree.glb',
     url: 'https://mint.gg/free-3d-models/download/date-palm-tree.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
+    name: 'maratha-hill-fort.glb',
+    url: 'https://mint.gg/free-3d-models/download/maratha-hill-fort.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
+    name: 'red-fort.glb',
+    url: 'https://mint.gg/free-3d-models/download/red-fort.glb',
     signature: Buffer.from('glTF')
   },
   {

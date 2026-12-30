@@ -171,7 +171,7 @@ type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; m
 const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
-let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined; let customSettlementBuilt = false, settlementPalmsPlaced = false, settlementAcaciasPlaced = false, cityInfrastructureBuilt = false, cityBridgeBuilt = false, bridgeDeckY = 0; const settlementSites: { x: number; z: number; angle: number }[] = [];
+let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined; let customSettlementBuilt = false, settlementPalmsPlaced = false, settlementAcaciasPlaced = false, cityInfrastructureBuilt = false, cityBridgeBuilt = false, fortsPlaced = false, bridgeDeckY = 0; const settlementSites: { x: number; z: number; angle: number }[] = [];
 let customWorldReady = false;
 function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
   const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
@@ -241,7 +241,7 @@ function placeSettlementPalms() {
   if (!customSettlementBuilt) return;
   if (datePalmPrototype && !settlementPalmsPlaced) {
     const palmBox = new THREE.Box3().setFromObject(datePalmPrototype), palmSize = palmBox.getSize(new THREE.Vector3());
-    const scale = 7.2 / Math.max(.1, palmSize.y);
+    const scale = 5.8 / Math.max(.1, palmSize.y);
     for (let i = 1; i < settlementSites.length; i += 2) {
       const home = settlementSites[i], angle = home.angle + Math.PI / 2;
       const x = home.x + Math.cos(angle) * 8, z = home.z + Math.sin(angle) * 8;
@@ -258,7 +258,7 @@ function placeSettlementPalms() {
   }
   if (treePrototype && !settlementAcaciasPlaced) {
     const treeBox = new THREE.Box3().setFromObject(treePrototype), treeSize = treeBox.getSize(new THREE.Vector3());
-    const baseScale = 5.2 / Math.max(.1, treeSize.y);
+    const baseScale = 3.7 / Math.max(.1, treeSize.y);
     for (let i = 0; i < settlementSites.length; i += 3) {
       const home = settlementSites[i], angle = home.angle - Math.PI / 2;
       const x = home.x + Math.cos(angle) * 11, z = home.z + Math.sin(angle) * 11;
@@ -283,8 +283,9 @@ function buildCustomSettlement() {
     const x = -432 + row * 48 + side * 4, z = side * 38;
     if (Math.abs(x) < 74 && Math.abs(z) < 100) continue;
     const modelIndex = (row + (side > 0 ? 1 : 0)) % models.length, item = models[modelIndex];
-    const scale = modelIndex === 2 ? 3.1 : modelIndex === 1 ? 2.85 : 2.9;
-    const size = item.box.getSize(new THREE.Vector3()), width = size.x * scale, depth = size.z * scale;
+    const size = item.box.getSize(new THREE.Vector3());
+    const targetHeight = modelIndex === 2 ? 15 : modelIndex === 1 ? 10.5 : 12;
+    const scale = targetHeight / Math.max(.1, size.y), width = size.x * scale, depth = size.z * scale;
     const heights = [[0,0],[-width*.48,-depth*.48],[width*.48,-depth*.48],[width*.48,depth*.48],[-width*.48,depth*.48]]
       .map(([dx,dz]) => terrainHeight(x + dx, z + dz)).filter((v): v is number => v !== undefined);
     if (heights.length < 3 || Math.max(...heights) - Math.min(...heights) > 3.2) continue;
@@ -300,7 +301,25 @@ function buildCustomSettlement() {
   customSettlementBuilt = true;
   placeSettlementPalms();
   status.textContent = built.length ? `CUSTOM CITY · ${built.length} LARGE 3D HOMES · RIVER BRIDGE` : 'CUSTOM CITY · MAIN STREET READY';
-  console.info('Fictional mountain city built:', built.length, 'full-size 3D homes in roadside rows');
+  console.info('Fictional mountain city built:', built.length, 'full-size 3D homes in roadside rows'); placeCityForts();
+}
+function placeCityForts() {
+  if (fortsPlaced || !terrainReady || !hillFortPrototype || !redFortPrototype) return;
+  const place = (prototype: THREE.Object3D, x: number, z: number, targetWidth: number, yaw: number) => {
+    const bounds = new THREE.Box3().setFromObject(prototype), size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+    const scale = targetWidth / Math.max(size.x, size.z), ground = terrainHeight(x, z);
+    if (ground === undefined) return;
+    const root = new THREE.Group(); root.position.set(x, ground + .2, z); root.rotation.y = yaw;
+    const model = prototype.clone(true); model.scale.setScalar(scale); model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+    model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+    root.add(model); scene.add(root);
+  };
+  place(hillFortPrototype, 320, 1260, 145, -.25);
+  place(redFortPrototype, 760, 170, 82, Math.PI / 2);
+  addHouseCollision(320, 1260, 84, 84, -.25);
+  addHouseCollision(760, 170, 48, 48, Math.PI / 2);
+  fortsPlaced = true;
+  console.info('Fictional city landmarks placed: mountain fort and sandstone fort gate.');
 }
 function hardRoad(surface: string, highway: string) {
   if (/asphalt|concrete|paved|paving_stones|cobblestone|metal|wood/.test(surface)) return true;
@@ -629,12 +648,12 @@ for (const x of [-0.88, 0.88]) {
 box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
 box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
 const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; travel: number; travelVelocity: number }[] = [];
-for (const z of [-1.15, 1.15]) for (const x of [-1.02, 1.02]) {
+for (const z of [-1.16, 1.16]) for (const x of [-.84, .84]) {
   const pivot = new THREE.Group(); pivot.position.set(x, 0.54, z); body.add(pivot);
   const spin = new THREE.Group(); pivot.add(spin);
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.32, 24), rubber);
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.30, 28), rubber);
   tire.rotation.z = Math.PI / 2; tire.castShadow = true; spin.add(tire);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.34, 16), chrome);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.32, 18), chrome);
   hub.rotation.z = Math.PI / 2; spin.add(hub);
   const tread = new THREE.MeshStandardMaterial({ color: '#20211f', roughness: .98 });
   for (let i = 0; i < 20; i++) {
@@ -710,6 +729,25 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
 
+function stripStaticWheelPatches(mesh: THREE.Mesh, wheelCenters: THREE.Vector3[]) {
+  const geometry = mesh.geometry, position = geometry.getAttribute('position'), source = geometry.index;
+  if (!position || position.count < 3) return 0;
+  const count = source ? source.count : position.count, kept: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), center = new THREE.Vector3();
+  let removed = 0;
+  for (let i = 0; i + 2 < count; i += 3) {
+    const ia = source ? source.getX(i) : i, ib = source ? source.getX(i + 1) : i + 1, ic = source ? source.getX(i + 2) : i + 2;
+    a.fromBufferAttribute(position, ia).applyMatrix4(mesh.matrixWorld);
+    b.fromBufferAttribute(position, ib).applyMatrix4(mesh.matrixWorld);
+    c.fromBufferAttribute(position, ic).applyMatrix4(mesh.matrixWorld);
+    center.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+    const tirePatch = wheelCenters.some(w => Math.hypot(center.x - w.x, center.z - w.z) < .56 && Math.abs(center.y - w.y) < .61);
+    if (tirePatch) { removed++; continue; }
+    kept.push(ia, ib, ic);
+  }
+  if (removed) { geometry.setIndex(kept); geometry.computeVertexNormals(); geometry.computeBoundingSphere(); }
+  return removed;
+}
 function wheelWorldPosition(wheel: typeof wheels[number]) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   return { x: jeep.position.x + wheel.x * c + wheel.z * s, z: jeep.position.z - wheel.x * s + wheel.z * c };
@@ -744,8 +782,10 @@ async function run() {
   void new GLTFLoader().loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/desert-adobe-house.glb').then(gltf => { adobeHousePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 desert adobe house model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
+  void new GLTFLoader().loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
+  void new GLTFLoader().loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 bridge model unavailable; the road still crosses the river:', error));
-  void new GLTFLoader().loadAsync('/assets/off-road-4x4-vehicle.glb').then(gltf => {
+  void new GLTFLoader().loadAsync('/assets/green-off-road-4x4.glb').then(gltf => {
     const vehicle = gltf.scene;
     const bounds = new THREE.Box3().setFromObject(vehicle);
     const size = bounds.getSize(new THREE.Vector3());
@@ -758,24 +798,27 @@ async function run() {
     const modelBounds = new THREE.Box3().setFromObject(vehicle);
     const modelSize = modelBounds.getSize(new THREE.Vector3());
     const modelCenter = modelBounds.getCenter(new THREE.Vector3());
-    const hiddenStaticWheels = new Set<THREE.Object3D>();
+    const hiddenStaticWheels = new Set<THREE.Object3D>(), visibleMeshes: THREE.Mesh[] = [];
     vehicle.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
       const wheelNamed = /(wheel|tire|tyre|rim)/i.test(object.name);
-      const box = new THREE.Box3().setFromObject(object), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
-      const dimensions = [size.x, size.y, size.z].sort((a, b) => a - b);
+      const box = new THREE.Box3().setFromObject(object), dimensions = [box.getSize(new THREE.Vector3()).x, box.getSize(new THREE.Vector3()).y, box.getSize(new THREE.Vector3()).z].sort((a, b) => a - b);
+      const center = box.getCenter(new THREE.Vector3());
       const wheelShaped = dimensions[0] < dimensions[2] * .62 && dimensions[1] > dimensions[2] * .66 && center.y < modelBounds.min.y + modelSize.y * .56 && Math.abs(center.x - modelCenter.x) > modelSize.x * .2;
       if (wheelNamed || wheelShaped) { object.visible = false; hiddenStaticWheels.add(object); }
-      object.castShadow = true;
-      object.receiveShadow = true;
+      else visibleMeshes.push(object);
+      object.castShadow = true; object.receiveShadow = true;
       if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
     });
+    const wheelCenters = wheels.map(w => new THREE.Vector3(w.x, .49, w.z));
+    let removedWheelPatches = 0;
+    if (hiddenStaticWheels.size < 4) for (const mesh of visibleMeshes) removedWheelPatches += stripStaticWheelPatches(mesh, wheelCenters);
     for (const child of [...body.children]) child.visible = false;
-    const animatedWheelsUsable = hiddenStaticWheels.size >= 4;
+    const animatedWheelsUsable = hiddenStaticWheels.size >= 4 || removedWheelPatches > 0;
     wheels.forEach(wheel => { wheel.pivot.visible = animatedWheelsUsable; });
     body.add(vehicle);
-    console.info('Vehicle wheel audit:', hiddenStaticWheels.size, 'static wheel meshes hidden; animated four-wheel set', animatedWheelsUsable ? 'enabled' : 'disabled to prevent duplicates');
-  }).catch(error => console.warn('CC0 off-road vehicle unavailable; retaining the local jeep blockout:', error));
+    console.info('Vehicle wheel audit:', hiddenStaticWheels.size, 'wheel meshes hidden,', removedWheelPatches, 'static wheel patches removed; animated four-wheel set', animatedWheelsUsable ? 'enabled' : 'disabled');
+  }).catch(error => console.warn('CC0 3D 4x4 unavailable; retaining the local jeep blockout:', error));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {

@@ -1,6 +1,6 @@
 # Ridgeline Drive
 
-A fictional mountain valley city built for off-road driving. It has streamed procedural terrain, a straight main street, rows of larger 3D homes, a mountain river, dam, waterfall, and a stone arch bridge.
+A fictional mountain valley city built for off-road driving. It has streamed procedural terrain, a straight main street, rows of larger 3D homes, two fort landmarks on the reduced mountain ridges, a mountain river, dam, waterfall, and a stone arch bridge.
 
 ## Play
 
@@ -18,8 +18,8 @@ Click the game canvas before driving so it receives keyboard input. Click the co
 
 - Fictional mountain and valley terrain is generated in a Web Worker and streamed in seamless tiles around the jeep. No Jaisalmer, Rajasthan, Copernicus or OSM map data is used for the shipped world.
 - The straight main street, dam, river and waterfall use original 3D scene geometry; a CC0 stone arch bridge model sits at the crossing.
-- Thirty or more larger 3D house instances are arranged in rows beside the main street, using three licensed house models. Acacias and date palms are placed around the city.
-- An unbranded open-top 4×4 model, four animated wheels, suspension travel, a fixed 120 Hz update loop, vehicle cameras, HUD, map, impact response, ruts, dust, and synthesized engine tone.
+- Thirty or more larger 3D house instances are arranged in rows beside the main street, using three licensed house models scaled by target building height. Smaller acacias and date palms are placed around the city. A separate open-top CC0 4×4 GLB sits over four animated wheels.
+- A different unbranded open-top 4×4 model, with static wheel patches removed where needed and four animated wheels, suspension travel, a fixed 120 Hz update loop, vehicle cameras, HUD, map, impact response, ruts, dust, and synthesized engine tone.
 - CC0 Poly Haven sand maps and Rogland Overcast HDRI. WebGPU motion blur and god rays are optional; WebGL2 remains the default.
 
 ## Still missing
