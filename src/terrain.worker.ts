@@ -51,7 +51,6 @@ async function stream(worldX: number, worldZ: number) {
     const wanted = manifest.tiles.filter(tile => tile.x <= worldX + range && tile.x + (tile.cols - 1) * manifest!.sampleSpacingX >= worldX - range && tile.z <= worldZ + range && tile.z + (tile.rows - 1) * manifest!.sampleSpacingZ >= worldZ - range);
     const visible = new Set(wanted.map(tile => tile.file));
     const remove = [...loaded].filter(key => !visible.has(key));
-    if (remove.length) { for (const key of remove) loaded.delete(key); self.postMessage({ type: 'remove', keys: remove }); }
     for (const tile of wanted) if (!loaded.has(tile.file) && !queued.has(tile.file)) {
       queued.add(tile.file);
       const response = await fetch(`${localBase}/${tile.file}`);
@@ -59,6 +58,7 @@ async function stream(worldX: number, worldZ: number) {
       const heights = await response.arrayBuffer(); queued.delete(tile.file); loaded.add(tile.file);
       self.postMessage({ type: 'tile', key: tile.file, x: tile.x, z: tile.z, cols: tile.cols, rows: tile.rows, heights, spacingX: manifest.sampleSpacingX, spacingZ: manifest.sampleSpacingZ, originElevation: manifest.originElevation }, [heights]);
     }
+    if (remove.length) { for (const key of remove) loaded.delete(key); self.postMessage({ type: 'remove', keys: remove }); }
     return;
   }
   if (!image) return;
@@ -69,7 +69,6 @@ async function stream(worldX: number, worldZ: number) {
   const wanted = new Set<string>();
   for (let y = ty - 1; y <= ty + 1; y++) for (let x = tx - 1; x <= tx + 1; x++) if (x >= 0 && y >= 0 && x <= maxTx && y <= maxTy) wanted.add(`${x},${y}`);
   const remove = [...loaded].filter(key => !wanted.has(key));
-  if (remove.length) { for (const key of remove) loaded.delete(key); self.postMessage({ type: 'remove', keys: remove }); }
   for (const key of wanted) if (!loaded.has(key) && !queued.has(key)) {
     queued.add(key);
     const [x, y] = key.split(',').map(Number), left = x * cells, top = y * cells;
@@ -81,4 +80,5 @@ async function stream(worldX: number, worldZ: number) {
     const startX = (left - remoteOriginPx) * remoteMppX, startZ = (top - remoteOriginPy) * remoteMppY;
     self.postMessage({ type: 'tile', key, x: startX, z: startZ, cols: colCount, rows: rowCount, heights: heights.buffer, spacingX: remoteMppX, spacingZ: remoteMppY, originElevation }, [heights.buffer]);
   }
+  if (remove.length) { for (const key of remove) loaded.delete(key); self.postMessage({ type: 'remove', keys: remove }); }
 }
