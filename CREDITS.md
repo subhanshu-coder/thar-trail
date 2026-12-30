@@ -2,7 +2,7 @@
 
 - Three.js — MIT license.
 - geotiff.js — MIT license (retained as a dependency for optional real DEM experiments; the shipped custom-city world uses generated terrain instead).
-- [Sand 01](https://polyhaven.com/a/sand_01) by Rob Tuytel, Poly Haven — 1K diffuse, OpenGL normal, roughness, and ambient-occlusion maps; CC0.
+- [Putting Green Grass](https://tevy.dev/materials/putting-green) by tevy — 2K color, normal, and ORM KTX2 maps (4 × 4 m repeat); CC0 1.0. Applied across the generated terrain; procedural green fallback is used if the KTX2 download is unavailable.
 - [Rogland Overcast](https://polyhaven.com/a/rogland_overcast) by Greg Zaal, Poly Haven — 2K HDRI environment; CC0.
 - [Off-Road 4x4](https://tevy.dev/models/offroad-4x4) by tevy — 4.2 m boxy two-door 4×4 GLB with named wheel and steering pivots; CC0 1.0. First selectable playable vehicle.
 - [Dune Buggy](https://tevy.dev/models/dune-buggy) by tevy — 3.8 m open-frame vehicle GLB with named wheel and steering pivots; CC0 1.0. Selectable playable vehicle.
@@ -17,7 +17,7 @@
 - [Stone Arch Bridge](https://tevy.dev/models/stone-arch-bridge) by tevy — three-arch granite road bridge, scaled to a 68 m crossing; CC0 1.0.
 - Highway pavement and markings — original procedural road geometry and texture: two lanes, double yellow center lines, white edge lines, and a curved hill-climb connector.
 - [Asphalt Highway Road Segment with Yellow Markings](https://www.cgtrader.com/3d-models/exterior/street-exterior/asphalt-highway-road-segment-with-yellow-markings) by 3dmi — visual reference only; paid CGTrader model not included.
-- [Guardrail Section](https://tevy.dev/models/guardrail-section) by tevy — LOD2 galvanized roadside barrier, repeated along both highway shoulders; CC0 1.0.
+- [Guardrail Section](https://tevy.dev/models/guardrail-section) by tevy — LOD2 galvanized roadside barrier, used at the bridge approaches; CC0 1.0.
 - [Desert Haze](https://tevy.dev/skies/desert-haze) by tevy — 2K Ultra HDR desert sky used for lighting and background; CC0 1.0.
 - [Granite Boulder](https://tevy.dev/models/granite-boulder) by tevy — LOD2 roadside boulder model, placed along river banks; CC0 1.0.
 - [Giant Saguaro Cactus](https://tevy.dev/models/saguaro-cactus-giant) by tevy — LOD2 cactus model placed sparsely on the open river bank; CC0 1.0.
