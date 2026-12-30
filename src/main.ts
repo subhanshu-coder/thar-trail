@@ -43,23 +43,23 @@ sun.shadow.camera.left = -50; sun.shadow.camera.right = 50; sun.shadow.camera.to
 sun.shadow.bias = -0.0002;
 scene.add(sun);
 
-const cloudMaterial = new THREE.MeshStandardMaterial({ color: '#e9e8e2', roughness: 1, metalness: 0 });
+
+const cloudMaterial = new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 1, metalness: 0 });
 const clouds: THREE.Group[] = [];
-for (let i = 0; i < 12; i++) {
+for (let i = 0; i < 6; i++) {
   const cloud = new THREE.Group();
-  cloud.position.set(-3500 - (i % 4) * 8500, 500 + (i % 3) * 140, -6500 + Math.floor(i / 4) * 8000);
+  cloud.position.set(-5200 - i * 6500, 760 + (i % 2) * 190, -900 + (i % 3) * 1200);
   const material = cloudMaterial.clone();
-  material.color.set(i % 3 === 0 ? '#e3e5e6' : '#f2f0e8');
-  for (let j = 0; j < 9; j++) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), material);
-    const size = 78 + ((i * 31 + j * 19) % 72);
-    puff.scale.set(size * (1.35 + (j % 3) * .18), size * (.45 + (j % 2) * .08), size * (.72 + (j % 4) * .06));
-    puff.position.set((j - 4) * 105, (j % 3) * 18, (j % 2) * 26);
+  material.color.set(i % 3 === 0 ? '#e1e4e5' : '#f2f0e9');
+  for (let j = 0; j < 10; j++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), material);
+    const size = 260 + ((i * 53 + j * 37) % 170);
+    puff.scale.set(size * (1.25 + (j % 3) * .16), size * (.46 + (j % 2) * .07), size * (.72 + (j % 4) * .07));
+    puff.position.set((j - 4.5) * 285, (j % 3) * 34, (j % 2) * 48);
     cloud.add(puff);
   }
   scene.add(cloud); clouds.push(cloud);
 }
-
 
 const meshes = new Map<string, THREE.Mesh>();
 const terrainTiles = new Map<string, TerrainTile>();
