@@ -6,8 +6,8 @@ A browser driving prototype on the real Jaisalmer–Kuldhara–Sam corridor.
 
 Open the [live Render build](https://thar-trail-phase1.onrender.com/).
 
-- **W / S** throttle, brake, and reverse
-- **A / D** steer
+- **W / ↑, S / ↓** throttle, brake, and reverse
+- **A / ←, D / →** steer
 - **Space** handbrake
 - **C** switch chase and hood cameras
 - **R** reset
