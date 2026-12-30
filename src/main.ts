@@ -41,7 +41,24 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -50; sun.shadow.camera.right = 50; sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
 sun.shadow.bias = -0.0002;
-scene.add(sun);
+scene.add(sun);\n
+const cloudMaterial = new THREE.MeshStandardMaterial({ color: '#e9e8e2', roughness: 1, metalness: 0 });
+const clouds: THREE.Group[] = [];
+for (let i = 0; i < 12; i++) {
+  const cloud = new THREE.Group();
+  cloud.position.set(-3500 - (i % 4) * 8500, 500 + (i % 3) * 140, -6500 + Math.floor(i / 4) * 8000);
+  const material = cloudMaterial.clone();
+  material.color.set(i % 3 === 0 ? '#e3e5e6' : '#f2f0e8');
+  for (let j = 0; j < 9; j++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), material);
+    const size = 78 + ((i * 31 + j * 19) % 72);
+    puff.scale.set(size * (1.35 + (j % 3) * .18), size * (.45 + (j % 2) * .08), size * (.72 + (j % 4) * .06));
+    puff.position.set((j - 4) * 105, (j % 3) * 18, (j % 2) * 26);
+    cloud.add(puff);
+  }
+  scene.add(cloud); clouds.push(cloud);
+}
+
 
 const meshes = new Map<string, THREE.Mesh>();
 const terrainTiles = new Map<string, TerrainTile>();
@@ -192,7 +209,7 @@ for (const z of [-1.15, 1.15]) for (const x of [-1.02, 1.02]) {
   wheels.push({ pivot, tire, front: z < 0, x, z, travel: 0 });
 }
 
-let yaw = 0, velocity = 0, steering = 0, cameraStyle: 'chase' | 'hood' = 'chase';
+let yaw = 1.46, velocity = 0, steering = 0, cameraStyle: 'chase' | 'hood' = 'chase';
 const keys = new Set<string>();
 const clock = new THREE.Clock();
 let renderer: THREE.WebGLRenderer | WebGPURenderer;
@@ -206,7 +223,7 @@ document.addEventListener('keydown', event => {
     cameraStyle = cameraStyle === 'chase' ? 'hood' : 'chase';
     cameraMode.textContent = cameraStyle === 'chase' ? 'CHASE CAMERA · C TO CHANGE' : 'HOOD CAMERA · C TO CHANGE';
   }
-  if (event.code === 'KeyR') { jeep.position.set(0, 0, 0); yaw = 0; velocity = 0; steering = 0; }
+  if (event.code === 'KeyR') { jeep.position.set(0, 0, 0); yaw = 1.46; velocity = 0; steering = 0; }
 });
 document.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
@@ -268,7 +285,7 @@ async function run() {
     const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     cameraLook.copy(jeep.position).add(new THREE.Vector3(0, cameraStyle === 'chase' ? 1.2 : 1.85, 0));
     if (cameraStyle === 'chase') {
-      cameraGoal.copy(jeep.position).addScaledVector(forward, -7.5).add(new THREE.Vector3(0, 3.25, 0));
+      cameraGoal.copy(jeep.position).addScaledVector(forward, -7.5).add(new THREE.Vector3(3.2, 3, 0));
     } else {
       cameraGoal.copy(jeep.position).addScaledVector(forward, 0.4).add(new THREE.Vector3(0, 1.85, 0));
     }
