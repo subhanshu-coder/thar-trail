@@ -378,7 +378,7 @@ const clock = new THREE.Clock();
 let physicsAccumulator = 0;
 let renderer: THREE.WebGLRenderer | WebGPURenderer;
 let postProcessing: PostProcessing | undefined;
-const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+let canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const cameraGoal = new THREE.Vector3();
 const cameraLook = new THREE.Vector3();
 const lastCamera = new THREE.Vector3();
@@ -403,7 +403,11 @@ async function run() {
   try {
     const gpu = new WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     await gpu.init(); renderer = gpu; mode.textContent = 'WEBGPU';
-  } catch {
+  } catch (gpuError) {
+    console.warn('WebGPU initialization failed; replacing the canvas before WebGL2 fallback.', gpuError);
+    const fallbackCanvas = canvas.cloneNode(false) as HTMLCanvasElement;
+    canvas.parentElement?.replaceChild(fallbackCanvas, canvas);
+    canvas = fallbackCanvas;
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     mode.textContent = 'WEBGL2 FALLBACK';
   }
