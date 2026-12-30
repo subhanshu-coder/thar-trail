@@ -145,6 +145,25 @@ function duneDetail(x: number, z: number): number {
   const ripple = Math.sin(x * 0.11 + z * 0.035) * 0.13;
   return ridge + crossWind + ripple;
 }
+const rutDepths = new Map<string, number>();
+const rutCellSize = 1;
+function rutKey(x: number, z: number) { return Math.floor(x / rutCellSize) + ':' + Math.floor(z / rutCellSize); }
+function rutDepthAt(x: number, z: number): number {
+  const gx = x / rutCellSize - 0.5, gz = z / rutCellSize - 0.5;
+  const ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
+  const d = (dx: number, dz: number) => rutDepths.get((ix + dx) + ':' + (iz + dz)) ?? 0;
+  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(d(0, 0), d(1, 0), fx), THREE.MathUtils.lerp(d(0, 1), d(1, 1), fx), fz);
+}
+function pressRut(x: number, z: number) {
+  const radius = 1;
+  for (let dz = -radius; dz <= radius; dz++) for (let dx = -radius; dx <= radius; dx++) {
+    const wx = x + dx * rutCellSize, wz = z + dz * rutCellSize;
+    const depth = 0.14 * Math.exp(-(dx * dx + dz * dz) * 0.7);
+    const key = rutKey(wx, wz), old = rutDepths.get(key) ?? 0;
+    if (depth > old) rutDepths.set(key, depth);
+  }
+  if (rutDepths.size > 18000) rutDepths.delete(rutDepths.keys().next().value!);
+}
 function terrainHeight(x: number, z: number): number | undefined {
   for (const tile of terrainTiles.values()) {
     const gx = (x - tile.x) / tile.spacingX, gz = (z - tile.z) / tile.spacingZ;
@@ -153,7 +172,7 @@ function terrainHeight(x: number, z: number): number | undefined {
     const fx = gx - x0, fz = gz - z0;
     const a = tile.samples[z0 * tile.cols + x0], b = tile.samples[z0 * tile.cols + x0 + 1];
     const c = tile.samples[(z0 + 1) * tile.cols + x0], d = tile.samples[(z0 + 1) * tile.cols + x0 + 1];
-    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(c, d, fx), fz) - tile.originElevation + duneDetail(x, z);
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(c, d, fx), fz) - tile.originElevation + duneDetail(x, z) - rutDepthAt(x, z);
   }
   return undefined;
 }
@@ -220,12 +239,31 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     colors[k * 3 + 2] = THREE.MathUtils.clamp(0.235 + ridgeTone * 0.038 + grain * 0.011 + slope * 0.042, 0, 1);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const baseY = new Float32Array(cols * rows);
+  for (let i = 0; i < baseY.length; i++) baseY[i] = positions[i * 3 + 1];
+  geometry.userData.baseY = baseY;
   const mesh = new THREE.Mesh(geometry, terrainMaterial);
   mesh.receiveShadow = true;
   mesh.frustumCulled = true;
   meshes.set(data.key, mesh); scene.add(mesh);
 };
 worker.postMessage({ type: 'init', localBase: '/terrain', remoteUrl: '', origin: { lat: 26.912936, lon: 70.912508 } });
+let lastRutVisualUpdate = 0;
+function updateRutVisuals() {
+  for (const mesh of meshes.values()) {
+    const positions = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const baseY = mesh.geometry.userData.baseY as Float32Array | undefined;
+    if (!baseY) continue;
+    let touched = false;
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i), z = positions.getZ(i);
+      if (Math.abs(x - jeep.position.x) > 42 || Math.abs(z - jeep.position.z) > 42) continue;
+      const y = baseY[i] - rutDepthAt(x, z);
+      if (Math.abs(positions.getY(i) - y) > 0.0005) { positions.setY(i, y); touched = true; }
+    }
+    if (touched) { positions.needsUpdate = true; mesh.geometry.computeVertexNormals(); }
+  }
+}
 
 
 const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = shadowCanvas.height = 128;
@@ -440,6 +478,17 @@ async function run() {
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
       wheel.tire.rotation.x -= velocity * suspensionStep / 0.48;
     });
+    if (Math.abs(velocity) > 2) {
+      wheels.forEach(wheel => {
+        const p = wheelWorldPosition(wheel), previous = wheel.pivot.userData.lastRutPosition as THREE.Vector2 | undefined;
+        if (!previous || previous.distanceTo(new THREE.Vector2(p.x, p.z)) > 0.75) {
+          pressRut(p.x, p.z);
+          wheel.pivot.userData.lastRutPosition = new THREE.Vector2(p.x, p.z);
+        }
+      });
+      const now = clock.elapsedTime;
+      if (now - lastRutVisualUpdate > 0.16) { updateRutVisuals(); lastRutVisualUpdate = now; }
+    }
     if (Math.abs(velocity) > 3 && Math.abs(throttle) > 0) {
       for (let n = 0; n < 3; n++) {
         const i = nextDustParticle++ % dustCount, rear = wheels[(n % 2) + 2], p = wheelWorldPosition(rear);
