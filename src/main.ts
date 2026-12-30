@@ -66,8 +66,8 @@ sunVector.setFromSphericalCoords(1, THREE.MathUtils.degToRad(56), THREE.MathUtil
 sky.material.uniforms.sunPosition.value.copy(sunVector);
 scene.add(sky);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.5, 35000);
-scene.add(new THREE.HemisphereLight(0xffc1a0, 0x3c211e, 0.94));
-const sun = new THREE.DirectionalLight(0xffb18d, 2.05);
+scene.add(new THREE.HemisphereLight(0xe7eef2, 0x514a40, 0.78));
+const sun = new THREE.DirectionalLight(0xffe7ca, 1.72);
 sun.position.copy(sunVector.clone().multiplyScalar(5000));
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -945,8 +945,8 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     const rock = THREE.MathUtils.clamp((slope - .04) * 2.6 + Math.max(0, heights[k] / 430) * .24, 0, .9);
     const wet = Math.exp(-Math.pow(wx / 95, 2)) * (Math.abs(wz) < 900 ? .22 : 0);
     const grain = Math.sin(wx * .11 + wz * .035) * .018;
-    const sandR = .63 + grain, sandG = .48 + grain * .7, sandB = .36 + grain * .45;
-    const rockR = .44 + grain, rockG = .35 + grain * .8, rockB = .28 + grain * .6;
+    const sandR = .58 + grain, sandG = .52 + grain * .7, sandB = .45 + grain * .45;
+    const rockR = .40 + grain, rockG = .37 + grain * .8, rockB = .34 + grain * .6;
     let r = THREE.MathUtils.lerp(sandR, rockR, rock), g = THREE.MathUtils.lerp(sandG, rockG, rock), b = THREE.MathUtils.lerp(sandB, rockB, rock);
     r = THREE.MathUtils.lerp(r, .38, wet); g = THREE.MathUtils.lerp(g, .32, wet); b = THREE.MathUtils.lerp(b, .27, wet);
     colors[k * 3] = r; colors[k * 3 + 1] = g; colors[k * 3 + 2] = b;
@@ -1375,7 +1375,7 @@ async function run() {
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   function frame() {
