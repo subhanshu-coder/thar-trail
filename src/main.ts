@@ -15,7 +15,7 @@ type TerrainTile = TileMessage & { samples: Float32Array };
 
 const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `<canvas id="view"></canvas>
-  <div class="hud top"><div class="brand"><span>FICTIONAL MOUNTAIN VALLEY</span><b>RIDGELINE DRIVE</b><small>RIVER CITY · FREE ROAM</small></div><div class="status-stack"><div id="status" class="status">CONNECTING TO COPERNICUS GLO-30…</div><div id="cameraMode" class="status mode">CHASE CAMERA · C TO CHANGE</div></div></div>
+  <div class="hud top"><div class="brand"><span>FICTIONAL MOUNTAIN VALLEY</span><b>RIDGELINE DRIVE</b><small>RIVER CITY · FREE ROAM</small></div><div class="status-stack"><div id="status" class="status">GENERATING CUSTOM MOUNTAIN CITY…</div><div id="cameraMode" class="status mode">CHASE CAMERA · C TO CHANGE</div></div></div>
   <div class="hud vehicle-hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear"><b id="gear">N</b><small>GEAR</small></div><div class="rpm"><div>ENGINE RPM <span id="rpm">850</span></div><div class="rpm-track"><i id="rpmBar"></i></div></div><div class="vehicle-name">4×4 DESERT JEEP</div></div>
   <div class="hud bottom"><div class="location">RIVER BRIDGE · MAIN STREET<div>CUSTOM CITY · MOUNTAIN VALLEY</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>1</b> chase &nbsp; <b>2</b> hood &nbsp; <b>3</b> side &nbsp; <b>4</b> overhead &nbsp; <b>C</b> cycle &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>
   <button id="mapToggle" class="map-toggle" type="button" aria-label="Expand local driving map"><canvas id="miniMap" width="440" height="280"></canvas><span>CITY MAP · CLICK TO EXPAND</span></button>
@@ -448,7 +448,7 @@ function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   const ramp = Math.max(0, 1 - Math.max(0, Math.abs(x) - 30) / 22) * 6.2;
   return ground + ramp;
 }
-function riverSurfaceAt(z: number) { return z >= 420 ? 54 : 54 - (420 - z) * 0.03; }
+function riverSurfaceAt(z: number) { return z >= 420 ? 41.56 : 41.56 - (420 - z) * 0.018; }
 function addCityMainRoad() {
   if (worldRoads.length) return;
   const points: [number, number][] = [[-1100, 0], [1100, 0]], width = 15;
@@ -468,9 +468,9 @@ function buildCityInfrastructure() {
     }
     const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.BufferAttribute(roadPositions, 3)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
     const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road);
-    const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [], waterRows = 220;
+    const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [], waterRows = 204;
     for (let i = 0; i <= waterRows; i++) {
-      const z = 900 - i * 1900 / waterRows, y = riverSurfaceAt(z);
+      const z = 820 - i * 1820 / waterRows, y = riverSurfaceAt(z);
       waterPositions.push(-10, y, z, 10, y, z); waterUvs.push(0, i / waterRows, 1, i / waterRows);
       if (i) { const k = i * 2; waterIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
     }
@@ -555,11 +555,14 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const k = j * cols + i, wx = data.x + (i / subdivisions) * data.spacingX, wz = data.z + (j / subdivisions) * data.spacingZ;
     const slope = 1 - Math.max(0, normals.getY(k));
-    const ridgeTone = Math.sin((wz + Math.sin(wx * 0.0018 + Math.sin(wz * 0.0011) * 1.4) * 34) * 0.026);
-    const grain = Math.sin(wx * 0.11 + wz * 0.035);
-    colors[k * 3] = THREE.MathUtils.clamp(0.59 + ridgeTone * 0.065 + grain * 0.022 + slope * 0.09, 0, 1);
-    colors[k * 3 + 1] = THREE.MathUtils.clamp(0.405 + ridgeTone * 0.052 + grain * 0.017 + slope * 0.065, 0, 1);
-    colors[k * 3 + 2] = THREE.MathUtils.clamp(0.235 + ridgeTone * 0.038 + grain * 0.011 + slope * 0.042, 0, 1);
+    const rock = THREE.MathUtils.clamp((slope - .04) * 2.6 + Math.max(0, heights[k] / 430) * .24, 0, .9);
+    const wet = Math.exp(-Math.pow(wx / 95, 2)) * (Math.abs(wz) < 900 ? .22 : 0);
+    const grain = Math.sin(wx * .11 + wz * .035) * .018;
+    const sandR = .53 + grain, sandG = .43 + grain * .7, sandB = .34 + grain * .45;
+    const rockR = .34 + grain, rockG = .37 + grain, rockB = .38 + grain;
+    let r = THREE.MathUtils.lerp(sandR, rockR, rock), g = THREE.MathUtils.lerp(sandG, rockG, rock), b = THREE.MathUtils.lerp(sandB, rockB, rock);
+    r = THREE.MathUtils.lerp(r, .31, wet); g = THREE.MathUtils.lerp(g, .39, wet); b = THREE.MathUtils.lerp(b, .32, wet);
+    colors[k * 3] = r; colors[k * 3 + 1] = g; colors[k * 3 + 2] = b;
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.Mesh(geometry, terrainMaterial);
