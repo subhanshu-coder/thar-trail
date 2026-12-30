@@ -168,6 +168,14 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
 };
 worker.postMessage({ type: 'init', localBase: '/terrain', remoteUrl: '', origin: { lat: 26.912936, lon: 70.912508 } });
 
+
+const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = shadowCanvas.height = 128;
+const shadowCtx = shadowCanvas.getContext('2d')!;
+const shadowGradient = shadowCtx.createRadialGradient(64, 64, 8, 64, 64, 62);
+shadowGradient.addColorStop(0, 'rgba(27,19,12,.42)'); shadowGradient.addColorStop(.5, 'rgba(27,19,12,.2)'); shadowGradient.addColorStop(1, 'rgba(27,19,12,0)');
+shadowCtx.fillStyle = shadowGradient; shadowCtx.fillRect(0, 0, 128, 128);
+const contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 4.2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false }));
+contactShadow.rotation.x = -Math.PI / 2; contactShadow.position.y = .025; contactShadow.renderOrder = 2; scene.add(contactShadow);
 const jeep = new THREE.Group();
 scene.add(jeep);
 const body = new THREE.Group();
@@ -309,7 +317,7 @@ async function run() {
     camera.position.lerp(cameraGoal, 1 - Math.exp(-4.2 * dt));
     camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'chase' ? 9 : 20));
     camera.position.lerp(lastCamera, 0); lastCamera.copy(camera.position);
-    const kmh = Math.round(Math.abs(velocity) * 3.6);
+    contactShadow.position.set(jeep.position.x, jeep.position.y + .025, jeep.position.z);\n    const kmh = Math.round(Math.abs(velocity) * 3.6);
     speedReadout.textContent = String(kmh).padStart(3, '0');
     gearReadout.textContent = throttle < 0 && velocity < 0 ? 'R' : kmh < 2 ? 'N' : String(Math.min(4, Math.max(1, Math.ceil(kmh / 24))));
     const rpm = Math.round(850 + kmh * 58 + (throttle ? 500 : 0));
