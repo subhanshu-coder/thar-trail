@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "node scripts/prepare_terrain.mjs && tsc --noEmit && vite build",
     "terrain:convert": "python scripts/convert_dem.py"
   },
   "dependencies": {
