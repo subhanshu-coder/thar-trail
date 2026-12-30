@@ -283,14 +283,14 @@ for (const x of [-0.88, 0.88]) {
 }
 box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
 box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
-const wheels: { pivot: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; travel: number }[] = [];
+const wheels: { pivot: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; travel: number; travelVelocity: number }[] = [];
 for (const z of [-1.15, 1.15]) for (const x of [-1.02, 1.02]) {
   const pivot = new THREE.Group(); pivot.position.set(x, 0.54, z); body.add(pivot);
   const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.32, 24), rubber);
   tire.rotation.z = Math.PI / 2; tire.castShadow = true; pivot.add(tire);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.34, 16), chrome);
   hub.rotation.z = Math.PI / 2; pivot.add(hub);
-  wheels.push({ pivot, tire, front: z < 0, x, z, travel: 0 });
+  wheels.push({ pivot, tire, front: z < 0, x, z, travel: 0, travelVelocity: 0 });
 }
 
 const dustCanvas = document.createElement('canvas'); dustCanvas.width = dustCanvas.height = 64;
@@ -327,6 +327,7 @@ function startEngineAudio() {
 }
 
 const clock = new THREE.Clock();
+let physicsAccumulator = 0;
 let renderer: THREE.WebGLRenderer | WebGPURenderer;
 let postProcessing: PostProcessing | undefined;
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -400,15 +401,20 @@ async function run() {
     const dt = Math.min(clock.getDelta(), 0.04);
     const throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
     const handbrake = keys.has('Space');
-    if (throttle !== 0) velocity += throttle * (throttle > 0 || velocity < 0 ? 4.6 : 9.5) * dt;
-    else velocity *= Math.exp(-(handbrake ? 5.5 : 1.0) * dt);
-    if (handbrake && throttle === 0) velocity *= Math.exp(-5 * dt);
-    velocity = THREE.MathUtils.clamp(velocity, -5.5, 29);
     const steerInput = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
-    steering = THREE.MathUtils.damp(steering, steerInput, 8, dt);
-    yaw += steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 1.35) * Math.sign(velocity || 1) * dt;
-    jeep.position.x += -Math.sin(yaw) * velocity * dt;
-    jeep.position.z += -Math.cos(yaw) * velocity * dt;
+    const fixedStep = 1 / 120;
+    physicsAccumulator += dt;
+    while (physicsAccumulator >= fixedStep) {
+      if (throttle !== 0) velocity += throttle * (throttle > 0 || velocity < 0 ? 4.6 : 9.5) * fixedStep;
+      else velocity *= Math.exp(-(handbrake ? 5.5 : 1.0) * fixedStep);
+      if (handbrake && throttle === 0) velocity *= Math.exp(-5 * fixedStep);
+      velocity = THREE.MathUtils.clamp(velocity, -5.5, 29);
+      steering = THREE.MathUtils.damp(steering, steerInput, 8, fixedStep);
+      yaw += steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 0.78) * Math.sign(velocity || 1) * fixedStep;
+      jeep.position.x += -Math.sin(yaw) * velocity * fixedStep;
+      jeep.position.z += -Math.cos(yaw) * velocity * fixedStep;
+      physicsAccumulator -= fixedStep;
+    }
     jeep.rotation.y = yaw;
 
     const groundHeights = wheels.map(wheel => {
@@ -423,11 +429,16 @@ async function run() {
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
     body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp((right - left) * 0.18 + steering * Math.min(0.12, Math.abs(velocity) * 0.004), -0.28, 0.28), 7, dt);
     body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp((front - rear) * 0.16, -0.2, 0.2) + throttle * -0.025, 7, dt);
-    wheels.forEach((wheel, i) => {
-      const offset = groundHeights[i] - ground;
-      wheel.pivot.position.y = 0.54 + offset * 0.72;
+    const suspensionSteps = Math.max(1, Math.min(5, Math.ceil(dt * 120)));
+    const suspensionStep = dt / suspensionSteps;
+    for (let step = 0; step < suspensionSteps; step++) wheels.forEach((wheel, i) => {
+      const targetTravel = (groundHeights[i] - ground) * 0.82;
+      const springAcceleration = (targetTravel - wheel.travel) * 48 - wheel.travelVelocity * 11;
+      wheel.travelVelocity += springAcceleration * suspensionStep;
+      wheel.travel += wheel.travelVelocity * suspensionStep;
+      wheel.pivot.position.y = 0.54 + wheel.travel;
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
-      wheel.tire.rotation.x -= velocity * dt / 0.48;
+      wheel.tire.rotation.x -= velocity * suspensionStep / 0.48;
     });
     if (Math.abs(velocity) > 3 && Math.abs(throttle) > 0) {
       for (let n = 0; n < 3; n++) {
