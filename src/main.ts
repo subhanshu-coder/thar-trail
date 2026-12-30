@@ -468,6 +468,28 @@ function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   return ground + ramp;
 }
 function riverSurfaceAt(z: number) { return z >= 420 ? 41.56 : 41.56 - (420 - z) * 0.018; }
+function createRiverFlowTexture() {
+  const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const base = ctx.createLinearGradient(0, 0, 512, 512);
+  base.addColorStop(0, '#397f91'); base.addColorStop(.48, '#5599a3'); base.addColorStop(1, '#326f82');
+  ctx.fillStyle = base; ctx.fillRect(0, 0, 512, 512);
+  let seed = 71039;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 190; i++) {
+    const x = random() * 512, y = random() * 512, length = 14 + random() * 84;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x + (random() - .5) * 13, y + length * .3, x + (random() - .5) * 18, y + length * .72, x + (random() - .5) * 11, y + length);
+    ctx.strokeStyle = random() > .58 ? 'rgba(208,236,232,.30)' : 'rgba(22,66,83,.21)';
+    ctx.lineWidth = .7 + random() * 2.4; ctx.lineCap = 'round'; ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2.6, 14);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
 function addCityMainRoad() {
   if (worldRoads.length) return;
   const points: [number, number][] = [[-1100, 0], [1100, 0]], width = 15;
@@ -487,14 +509,16 @@ function buildCityInfrastructure() {
     }
     const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.BufferAttribute(roadPositions, 3)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
     const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road);
-    const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [], waterRows = 204;
+    riverFlowTexture = createRiverFlowTexture();
+    const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [], waterRows = 272;
     for (let i = 0; i <= waterRows; i++) {
       const z = 820 - i * 1820 / waterRows, y = riverSurfaceAt(z);
-      waterPositions.push(-10, y, z, 10, y, z); waterUvs.push(0, i / waterRows, 1, i / waterRows);
+      waterPositions.push(-26, y, z, 26, y, z); waterUvs.push(0, i / waterRows, 2.6, i / waterRows);
       if (i) { const k = i * 2; waterIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
-    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#397f91', roughness: .2, metalness: .08, transparent: true, opacity: .9, side: THREE.DoubleSide, clearcoat: .75, clearcoatRoughness: .18 })); water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
+    riverSurfaceGeometry = waterGeometry;
+    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#b7d5d3', map: riverFlowTexture, roughness: .16, metalness: .04, transparent: true, opacity: .94, side: THREE.DoubleSide, clearcoat: .82, clearcoatRoughness: .12 })); water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
     const bed = terrainHeight(0, 420) ?? 30, damHeight = 28;
     const dam = new THREE.Group(); dam.position.set(0, bed + damHeight / 2, 420);
     const concrete = new THREE.MeshStandardMaterial({ color: '#777d7c', roughness: .9 });
@@ -502,7 +526,7 @@ function buildCityInfrastructure() {
     const spillwayMat = new THREE.MeshStandardMaterial({ color: '#4c5555', roughness: .8 });
     for (let g = -3; g <= 3; g++) { const gate = new THREE.Mesh(new THREE.BoxGeometry(5.5, 18, 1.2), spillwayMat); gate.position.set(g * 10, 1, 7.2); dam.add(gate); }
     scene.add(dam);
-    const fallsMat = new THREE.MeshPhysicalMaterial({ color: '#7bc4ce', transparent: true, opacity: .76, roughness: .16, side: THREE.DoubleSide });
+    const fallsMat = new THREE.MeshPhysicalMaterial({ color: '#a9d9dc', map: riverFlowTexture, transparent: true, opacity: .84, roughness: .12, metalness: .02, side: THREE.DoubleSide, clearcoat: .55 });
     const falls = new THREE.Mesh(new THREE.PlaneGeometry(68, 13), fallsMat); falls.position.set(0, 47.5, 411); falls.receiveShadow = true; scene.add(falls);
     cityInfrastructureBuilt = true;
   }
@@ -648,6 +672,10 @@ for (const x of [-0.88, 0.88]) {
 box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
 box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
 const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; travel: number; travelVelocity: number }[] = [];
+const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; front: boolean; radius: number }[] = [];
+const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
+let riverFlowTexture: THREE.CanvasTexture | undefined;
+let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
 for (const z of [-1.16, 1.16]) for (const x of [-.84, .84]) {
   const pivot = new THREE.Group(); pivot.position.set(x, 0.54, z); body.add(pivot);
   const spin = new THREE.Group(); pivot.add(spin);
@@ -785,40 +813,34 @@ async function run() {
   void new GLTFLoader().loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 bridge model unavailable; the road still crosses the river:', error));
-  void new GLTFLoader().loadAsync('/assets/green-off-road-4x4.glb').then(gltf => {
+  void new GLTFLoader().loadAsync('/assets/dune-buggy-rigged.glb').then(gltf => {
     const vehicle = gltf.scene;
     const bounds = new THREE.Box3().setFromObject(vehicle);
     const size = bounds.getSize(new THREE.Vector3());
     const center = bounds.getCenter(new THREE.Vector3());
-    const scale = 3.65 / size.z;
+    const horizontalLength = Math.max(size.x, size.z);
+    const scale = 3.75 / horizontalLength;
     vehicle.scale.setScalar(scale);
     vehicle.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
     vehicle.rotation.y = Math.PI;
     vehicle.updateMatrixWorld(true);
-    const modelBounds = new THREE.Box3().setFromObject(vehicle);
-    const modelSize = modelBounds.getSize(new THREE.Vector3());
-    const modelCenter = modelBounds.getCenter(new THREE.Vector3());
-    const hiddenStaticWheels = new Set<THREE.Object3D>(), visibleMeshes: THREE.Mesh[] = [];
     vehicle.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
-      const wheelNamed = /(wheel|tire|tyre|rim)/i.test(object.name);
-      const box = new THREE.Box3().setFromObject(object), dimensions = [box.getSize(new THREE.Vector3()).x, box.getSize(new THREE.Vector3()).y, box.getSize(new THREE.Vector3()).z].sort((a, b) => a - b);
-      const center = box.getCenter(new THREE.Vector3());
-      const wheelShaped = dimensions[0] < dimensions[2] * .62 && dimensions[1] > dimensions[2] * .66 && center.y < modelBounds.min.y + modelSize.y * .56 && Math.abs(center.x - modelCenter.x) > modelSize.x * .2;
-      if (wheelNamed || wheelShaped) { object.visible = false; hiddenStaticWheels.add(object); }
-      else visibleMeshes.push(object);
       object.castShadow = true; object.receiveShadow = true;
       if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
     });
-    const wheelCenters = wheels.map(w => new THREE.Vector3(w.x, .49, w.z));
-    let removedWheelPatches = 0;
-    if (hiddenStaticWheels.size < 4) for (const mesh of visibleMeshes) removedWheelPatches += stripStaticWheelPatches(mesh, wheelCenters);
+    animatedModelWheels.length = 0; animatedModelSteering.length = 0;
+    vehicle.traverse(object => {
+      const name = object.name.toLowerCase();
+      const wheel = name.match(/wheel[_\\s-]*(fl|fr|rl|rr)/i);
+      if (wheel) animatedModelWheels.push({ object, baseRotation: object.rotation.x, front: wheel[1].toLowerCase().startsWith('f'), radius: .49 });
+      const steer = name.match(/steer[_\\s-]*(fl|fr)/i);
+      if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
+    });
     for (const child of [...body.children]) child.visible = false;
-    const animatedWheelsUsable = hiddenStaticWheels.size >= 4 || removedWheelPatches > 0;
-    wheels.forEach(wheel => { wheel.pivot.visible = animatedWheelsUsable; });
     body.add(vehicle);
-    console.info('Vehicle wheel audit:', hiddenStaticWheels.size, 'wheel meshes hidden,', removedWheelPatches, 'static wheel patches removed; animated four-wheel set', animatedWheelsUsable ? 'enabled' : 'disabled');
-  }).catch(error => console.warn('CC0 3D 4x4 unavailable; retaining the local jeep blockout:', error));
+    console.info('Integrated CC0 buggy model loaded:', animatedModelWheels.map(w => w.object.name), 'wheel pivots and', animatedModelSteering.length, 'steering pivots');
+  })}).catch(error => console.warn('CC0 3D 4x4 unavailable; retaining the local jeep blockout:', error));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
@@ -902,8 +924,20 @@ async function run() {
       wheel.travel += wheel.travelVelocity * suspensionStep;
       wheel.pivot.position.y = 0.54 + wheel.travel;
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
-      wheel.spin.rotation.x -= velocity * suspensionStep / 0.48;
+      wheel.spin.rotation.x -= velocity * suspensionStep / 0.49;
     });
+    for (const wheel of animatedModelWheels) wheel.object.rotation.x = wheel.baseRotation - velocity * dt / wheel.radius;
+    for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
+    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * .085 % 1);
+    if (riverSurfaceGeometry) {
+      const positions = riverSurfaceGeometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < positions.count; i++) {
+        const z = positions.getZ(i), x = positions.getX(i);
+        positions.setY(i, riverSurfaceAt(z) + Math.sin(z * .033 + clock.elapsedTime * 1.7 + x * .021) * .11 + Math.sin(z * .012 - clock.elapsedTime * .8) * .16);
+      }
+      positions.needsUpdate = true;
+      riverSurfaceGeometry.computeVertexNormals();
+    }
     let safeChassisY = jeep.position.y;
     wheels.forEach((wheel, i) => {
       const wheelOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y - .48;
