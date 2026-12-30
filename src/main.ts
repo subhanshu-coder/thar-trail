@@ -840,7 +840,7 @@ async function run() {
     for (const child of [...body.children]) child.visible = false;
     body.add(vehicle);
     console.info('Integrated CC0 buggy model loaded:', animatedModelWheels.map(w => w.object.name), 'wheel pivots and', animatedModelSteering.length, 'steering pivots');
-  })}).catch(error => console.warn('CC0 3D 4x4 unavailable; retaining the local jeep blockout:', error));
+  }).catch(error => console.warn('CC0 3D 4x4 unavailable; retaining the local jeep blockout:', error));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
