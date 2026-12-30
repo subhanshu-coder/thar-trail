@@ -150,7 +150,21 @@ const sandAlbedo = proceduralTexture('albedo');
 const sandNormal = proceduralTexture('normal');
 const sandRoughness = proceduralTexture('roughness');
 const sandAO = proceduralTexture('ao');
-const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#d9c2a8', vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.94, metalness: 0 });
+function proceduralGrassAlbedo() {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#607747'; ctx.fillRect(0, 0, 512, 512);
+  let seed = 55127;
+  for (let i = 0; i < 22000; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0; const x = seed / 4294967296 * 512;
+    seed = (seed * 1664525 + 1013904223) >>> 0; const y = seed / 4294967296 * 512;
+    seed = (seed * 1664525 + 1013904223) >>> 0; const tone = seed % 46;
+    ctx.strokeStyle = 'rgba(' + (67 + tone) + ',' + (91 + tone) + ',' + (45 + tone % 25) + ',.38)';
+    ctx.lineWidth = .65 + (seed % 100) / 150; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ((seed % 13) - 6) * .35, y - 2 - seed % 7); ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas); texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 8; texture.colorSpace = THREE.SRGBColorSpace; return texture;
+}
+const grassFallback = proceduralGrassAlbedo();
+const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, map: grassFallback, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.96, metalness: 0 });
 const realSandMaps = new THREE.TextureLoader();
 function applySandMap(file: string, assign: (texture: THREE.Texture) => void, color = false) {
   realSandMaps.load('/assets/' + file, texture => {
@@ -186,11 +200,12 @@ type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; m
 const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
-let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined;
+let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, apartmentPrototype: THREE.Object3D | undefined, castleKeepPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined;
 let expressRoadPrototype: THREE.Object3D | undefined, guardrailPrototype: THREE.Object3D | undefined, graniteBoulderPrototype: THREE.Object3D | undefined, saguaroPrototype: THREE.Object3D | undefined, redSandstoneArchPrototype: THREE.Object3D | undefined, redSandstoneMesaPrototype: THREE.Object3D | undefined, horseChestnutPrototype: THREE.Object3D | undefined;
 type RepeatedModelBatch = { mesh: THREE.InstancedMesh; sourceMatrix: THREE.Matrix4; count: number };
 let cityRoadFallback: THREE.Mesh | undefined, bridgeSupportsBuilt = false, roadFurnitureBuilt = false;
-let highwayGroup: THREE.Group | undefined, hillLoopGroup: THREE.Group | undefined, highwayBuildCenter = Number.NaN;
+let highwayGroup: THREE.Group | undefined, hillLoopGroup: THREE.Group | undefined, cityStreetGroup: THREE.Group | undefined, highwayBuildCenter = Number.NaN;
+const placedCityLandmarks = new Set<string>();
 const roadSectionKeys = new Set<number>(), guardrailSectionKeys = new Set<string>();
 const roadSectionBatches: RepeatedModelBatch[] = [], guardrailBatches: RepeatedModelBatch[] = [];
 const linkedLandscapeKeys = new Set<string>();
@@ -676,7 +691,7 @@ function buildCityInfrastructure() {
           const y = Math.max(ground - .035, target) + Math.sin(x * .19 + z * .071) * .012;
           fillPositions.push(x, y, z); fillUvs.push(x / 16, z / 16);
           const grain = (Math.sin(x * .19 + z * .071) + Math.sin(z * .13 - x * .024)) * .012;
-          fillColors.push(.53 + grain, .43 + grain * .7, .34 + grain * .45);
+          fillColors.push(1, 1, 1);
           if (i < fillStations && j < fillAcross) {
             const a = baseVertex + i * (fillAcross + 1) + j, b = a + fillAcross + 1;
             fillIndices.push(a, b, a + 1, b, b + 1, a + 1);
@@ -1022,11 +1037,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     const rock = THREE.MathUtils.clamp((slope - .04) * 2.6 + Math.max(0, heights[k] / 430) * .24, 0, .9);
     const wet = Math.exp(-Math.pow(wx / 95, 2)) * (Math.abs(wz) < 900 ? .22 : 0);
     const grain = Math.sin(wx * .11 + wz * .035) * .018;
-    const sandR = .58 + grain, sandG = .52 + grain * .7, sandB = .45 + grain * .45;
-    const rockR = .40 + grain, rockG = .37 + grain * .8, rockB = .34 + grain * .6;
-    let r = THREE.MathUtils.lerp(sandR, rockR, rock), g = THREE.MathUtils.lerp(sandG, rockG, rock), b = THREE.MathUtils.lerp(sandB, rockB, rock);
-    r = THREE.MathUtils.lerp(r, .38, wet); g = THREE.MathUtils.lerp(g, .32, wet); b = THREE.MathUtils.lerp(b, .27, wet);
-    colors[k * 3] = r; colors[k * 3 + 1] = g; colors[k * 3 + 2] = b;
+    colors[k * 3] = 1; colors[k * 3 + 1] = 1; colors[k * 3 + 2] = 1;
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.Mesh(geometry, terrainMaterial);
@@ -1320,7 +1331,7 @@ document.addEventListener('keydown', event => {
     cameraStyle = modes[(modes.indexOf(cameraStyle) + 1) % modes.length];
     cameraMode.textContent = cameraStyle.toUpperCase() + ' CAMERA · 1–4';
   }
-  if (event.code === 'KeyR') { jeep.position.set(spawnX, terrainHeight(spawnX, spawnZ) ?? jeep.position.y, spawnZ); yaw = -1.5708; velocity = 0; steering = 0; }
+  if (event.code === 'KeyR') { jeep.position.set(spawnX, terrainHeight(spawnX, spawnZ) ?? jeep.position.y, spawnZ); yaw = 0; velocity = 0; steering = 0; body.rotation.set(0, 0, 0); wheels.forEach(wheel => { wheel.travel = 0; wheel.travelVelocity = 0; wheel.pivot.position.y = wheel.baseY; }); }
 });
 document.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
@@ -1504,14 +1515,14 @@ async function run() {
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
     const hillRoll = Math.atan2(right - left, 1.68);
     const hillPitch = Math.atan2(front - rear, 2.32);
-    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.12, Math.abs(velocity) * 0.004) + impactKick, -0.52, 0.52), 9, dt);
-    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.38, 0.38) + throttle * -0.025 - impactKick * .5, 9, dt);
+    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.08, Math.abs(velocity) * 0.0025) + impactKick, -0.30, 0.30), 9, dt);
+    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.25, 0.25) + throttle * -0.025 - impactKick * .5, 9, dt);
     const suspensionSteps = Math.max(1, Math.min(5, Math.ceil(dt * 120)));
     const suspensionStep = dt / suspensionSteps;
     for (let step = 0; step < suspensionSteps; step++) wheels.forEach((wheel, i) => {
       const terrainPlaneOffset = wheel.x * Math.sin(body.rotation.z) - wheel.z * Math.sin(body.rotation.x);
-      const targetTravel = THREE.MathUtils.clamp((groundHeights[i] - ground - terrainPlaneOffset) * .92, -.38, .46);
-      const springAcceleration = (targetTravel - wheel.travel) * 76 - wheel.travelVelocity * 17;
+      const targetTravel = THREE.MathUtils.clamp((groundHeights[i] - ground - terrainPlaneOffset) * .82, -.30, .34);
+      const springAcceleration = (targetTravel - wheel.travel) * 92 - wheel.travelVelocity * 19;
       wheel.travelVelocity += springAcceleration * suspensionStep;
       wheel.travel = THREE.MathUtils.clamp(wheel.travel + wheel.travelVelocity * suspensionStep, -.4, .48);
       wheel.pivot.position.y = wheel.baseY + wheel.travel;
