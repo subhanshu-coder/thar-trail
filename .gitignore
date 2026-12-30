@@ -1,0 +1,6 @@
+node_modules/
+dist/
+public/terrain/*.f32
+public/terrain/manifest.json
+__pycache__/
+*.py[cod]
