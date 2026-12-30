@@ -400,16 +400,23 @@ function wheelWorldPosition(wheel: typeof wheels[number]) {
   return { x: jeep.position.x + wheel.x * c - wheel.z * s, z: jeep.position.z + wheel.x * s + wheel.z * c };
 }
 async function run() {
-  try {
-    const gpu = new WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    await gpu.init(); renderer = gpu; mode.textContent = 'WEBGPU';
-  } catch (gpuError) {
-    console.warn('WebGPU initialization failed; replacing the canvas before WebGL2 fallback.', gpuError);
-    const fallbackCanvas = canvas.cloneNode(false) as HTMLCanvasElement;
-    canvas.parentElement?.replaceChild(fallbackCanvas, canvas);
-    canvas = fallbackCanvas;
+  if (new URLSearchParams(location.search).get('renderer') === 'webgpu') {
+    try {
+      const gpu = new WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      await gpu.init();
+      renderer = gpu;
+      mode.textContent = 'WEBGPU TEST';
+    } catch (gpuError) {
+      console.warn('WebGPU initialization failed; replacing the canvas before WebGL2 fallback.', gpuError);
+      const fallbackCanvas = canvas.cloneNode(false) as HTMLCanvasElement;
+      canvas.parentElement?.replaceChild(fallbackCanvas, canvas);
+      canvas = fallbackCanvas;
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      mode.textContent = 'WEBGL2 FALLBACK';
+    }
+  } else {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    mode.textContent = 'WEBGL2 FALLBACK';
+    mode.textContent = 'WEBGL2';
   }
   void new RGBELoader().loadAsync('/assets/rogland_overcast_2k.hdr').then(environment => {
     environment.mapping = THREE.EquirectangularReflectionMapping;
