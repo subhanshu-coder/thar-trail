@@ -531,6 +531,12 @@ function createRiverFlowTexture() {
     ctx.strokeStyle = random() > .58 ? 'rgba(218,244,238,.52)' : 'rgba(17,55,73,.38)';
     ctx.lineWidth = .7 + random() * 2.4; ctx.lineCap = 'round'; ctx.stroke();
   }
+  // Repeated chevrons all point downstream so the current reads as one-way flow.
+  ctx.strokeStyle = 'rgba(230,250,247,.5)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  for (let i = 0; i < 22; i++) {
+    const x = 14 + (i % 5) * 121 + (random() - .5) * 36, y = (i * 67) % 480;
+    ctx.beginPath(); ctx.moveTo(x - 7, y - 6); ctx.lineTo(x, y + 5); ctx.lineTo(x + 7, y - 6); ctx.stroke();
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(2.6, 14);
@@ -1177,7 +1183,7 @@ async function run() {
     });
     for (const wheel of animatedModelWheels) { wheel.spin -= velocity * dt / wheel.radius; wheel.object.rotation.x = wheel.baseRotation + wheel.spin; }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
-    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * .62 % 1);
+    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * 1.05 % 1);
     let safeChassisY = -Infinity;
     wheels.forEach((wheel, i) => {
       const wheelCenterOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y;
