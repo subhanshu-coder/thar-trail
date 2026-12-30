@@ -19,10 +19,11 @@ Click the game canvas before driving so it receives keyboard input. The HUD repo
 - Vite + TypeScript, Three.js WebGPU renderer with WebGL2 fallback.
 - Local streamed Copernicus GLO-30 elevation tiles, converted at build time into metre-scaled terrain. The worker loads and unloads terrain around the jeep.
 - One original, unbranded open-top jeep with visible wheels and steering, terrain height sampling at the four wheels, body pitch/roll, keyboard driving, chase/hood views, HUD, and synthesized engine tone.
-- Subdivided terrain mesh with low-amplitude, wind-aligned procedural dune ridges that continue into the terrain height sampler, varied sand vertex color, procedural sand maps, a daylight sky, distributed soft cloud sprites, sunlight and shadows, and fog.
+- Subdivided terrain mesh with wind-aligned procedural dune ridges that continue into the terrain height sampler, Poly Haven Sand 01 diffuse/normal/roughness/AO maps, Poly Haven Rogland Overcast HDRI for environment lighting, a procedural daylight sky, cloud sprites, soft shadows, and ACES tone mapping.
+- WebGPU motion blur on the WebGPU renderer. WebGL2 fallback renders without the WebGPU post-processing pass.
 - A low-visibility dust wake from the rear wheels while accelerating, smaller HUD, and slower acceleration/steering response.
 
-This is an early driving prototype. The current vehicle motion is a lightweight custom approximation. It does not yet use Rapier, a dedicated 120 Hz physics worker, independent spring/damper suspension, tyre slip and surface-specific grip, or vehicle damage. The jeep is a procedural blockout and is not a production vehicle asset. Terrain is still sampled at 30 m spacing; fine dune shaping, ruts, road flattening, and high-resolution material breakup are not in place. The current sky/clouds and lighting are an early pass and are not photorealistic.
+This is an early driving prototype. The current vehicle motion is still a lightweight custom approximation. It does not yet use Rapier or a dedicated 120 Hz physics worker. Wheel samples provide a spring-like body response, but the GLB's wheels do not steer or articulate and there is no proper tyre-slip model, surface grip model, or vehicle damage. Terrain still uses Copernicus's 30 m source and the fine dune relief is procedural; tyre ruts and persistent deformation are not implemented. GPU-style dust points are a simple prototype, not a full particle simulation. Volumetric light shafts and camera/object motion blur are not implemented; the current motion blur is a WebGPU screen-space pass. The lighting is an early pass and has not been measured or validated at 60 FPS on a mid-range laptop.
 
 ## Not implemented yet
 
