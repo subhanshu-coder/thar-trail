@@ -11,6 +11,16 @@ const files = [
     signature: Buffer.from('#?RADIANCE')
   },
   {
+    name: 'offroad-4x4-rigged.glb',
+    url: 'https://tevy.dev/models/offroad-4x4/v1/lod0.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
+    name: 'crew-cab-pickup.glb',
+    url: 'https://tevy.dev/models/pickup-truck/v1/lod0.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
     name: 'dune-buggy-rigged.glb',
     url: 'https://tevy.dev/models/dune-buggy/v1/lod0.glb',
     signature: Buffer.from('glTF')
