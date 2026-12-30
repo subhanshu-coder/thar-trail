@@ -483,7 +483,13 @@ function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   return THREE.MathUtils.lerp(bridgeDeckY, ground, smooth);
 }
 let riverDownstreamLevel = 34.5;
+function riverCenterAt(z: number) { return 5 * Math.sin((z - 10) * .0015) + 1.8 * Math.sin((z - 10) * .005); }
+function riverHalfWidthAt(z: number) { return 24 + 2 * Math.sin(z * .003); }
 function riverSurfaceAt(z: number) { return z >= 10 ? 41.56 : riverDownstreamLevel - (10 - z) * 0.018; }
+function riverSurfaceYAt(x: number, z: number) {
+  const level = riverSurfaceAt(z), bank = terrainHeight(x, z);
+  return z < 10 && bank !== undefined ? Math.max(level, bank + .12) : level;
+}
 function createRiverFlowTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
@@ -517,7 +523,7 @@ function buildCityInfrastructure() {
   if (!terrainReady) return;
   if (!cityInfrastructureBuilt) {
     const bridgeBase = terrainHeight(0, 0) ?? 20;
-    riverDownstreamLevel = (terrainHeight(0, 9.5) ?? 33.3) + 1.0;
+    riverDownstreamLevel = (terrainHeight(0, 9.5) ?? 33.3) + .25;
     bridgeDeckY = Math.max(bridgeBase + 8, riverSurfaceAt(0) + 6.6);
     const roadSegments = 320, roadPositions = new Float32Array((roadSegments + 1) * 2 * 3), roadIndices: number[] = [];
     for (let i = 0; i <= roadSegments; i++) {
@@ -534,8 +540,9 @@ function buildCityInfrastructure() {
     for (const [startZ, endZ, waterRows] of waterSections) {
       const baseVertex = waterPositions.length / 3;
       for (let i = 0; i <= waterRows; i++) {
-        const z = startZ + (endZ - startZ) * i / waterRows, y = riverSurfaceAt(z), center = 5 * Math.sin((z - 10) * .0015) + 1.8 * Math.sin((z - 10) * .005), halfWidth = 24 + 2 * Math.sin(z * .003);
-        waterPositions.push(center - halfWidth, y, z, center + halfWidth, y, z); waterUvs.push(0, i / waterRows, 2.6, i / waterRows);
+        const z = startZ + (endZ - startZ) * i / waterRows, center = riverCenterAt(z), halfWidth = riverHalfWidthAt(z);
+        const leftX = center - halfWidth, rightX = center + halfWidth;
+        waterPositions.push(leftX, riverSurfaceYAt(leftX, z), z, rightX, riverSurfaceYAt(rightX, z), z); waterUvs.push(0, i / waterRows, 2.6, i / waterRows);
         if (i) { const k = baseVertex + i * 2; waterIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
       }
     }
@@ -551,8 +558,19 @@ function buildCityInfrastructure() {
     for (let g = -3; g <= 3; g++) { const gate = new THREE.Mesh(new THREE.BoxGeometry(5.5, gateHeight, 1.2), spillwayMat); gate.position.set(g * 8, damHeight * .12, 7.2); dam.add(gate); }
     scene.add(dam);
     const fallsMat = new THREE.MeshPhysicalMaterial({ color: '#a9d9dc', map: riverFlowTexture, transparent: true, opacity: .84, roughness: .12, metalness: .02, side: THREE.DoubleSide, clearcoat: .55 });
-    const fallBottom = riverSurfaceAt(9.5), fallHeight = Math.max(.25, 41.56 - fallBottom);
-    const falls = new THREE.Mesh(new THREE.PlaneGeometry(52, fallHeight), fallsMat); falls.position.set(0, (41.56 + fallBottom) * .5, 9.45); falls.receiveShadow = true; scene.add(falls);
+    const fallsGeometry = new THREE.BufferGeometry(), fallsPositions: number[] = [], fallsUvs: number[] = [], fallsIndices: number[] = [];
+    const fallsColumns = 64, fallZ = 9.45, fallCenter = riverCenterAt(9.5), fallHalfWidth = riverHalfWidthAt(9.5);
+    for (let i = 0; i <= fallsColumns; i++) {
+      const x = fallCenter - fallHalfWidth + (2 * fallHalfWidth * i / fallsColumns);
+      const bottom = Math.min(41.3, riverSurfaceYAt(x, 9.5));
+      fallsPositions.push(x, 41.56, fallZ, x, bottom, fallZ);
+      fallsUvs.push(i / fallsColumns, 1, i / fallsColumns, 0);
+      if (i) { const k = i * 2; fallsIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+    }
+    fallsGeometry.setAttribute('position', new THREE.Float32BufferAttribute(fallsPositions, 3));
+    fallsGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(fallsUvs, 2));
+    fallsGeometry.setIndex(fallsIndices); fallsGeometry.computeVertexNormals();
+    const falls = new THREE.Mesh(fallsGeometry, fallsMat); falls.receiveShadow = true; falls.frustumCulled = false; scene.add(falls);
     cityInfrastructureBuilt = true;
   }
   if (bridgePrototype && !cityBridgeBuilt) {
@@ -812,7 +830,7 @@ function activateVehicle(id: VehicleId) {
   activeVehicleSpec = spec;
   vehicleHalfWidth = Math.max(.9, size.x * scale * .5);
   vehicleHalfLength = Math.max(1.6, size.z * scale * .5);
-  vehicleWheelRadius = Math.max(.32, Math.min(.62, size.y * scale * .21));
+  vehicleWheelRadius = animatedModelWheels.length ? animatedModelWheels.reduce((sum, wheel) => sum + wheel.radius, 0) / animatedModelWheels.length : .48;
   animatedModelWheels.length = 0;
   animatedModelSteering.length = 0;
   const pivotPositions = new Map<string, THREE.Vector3>();
@@ -824,7 +842,9 @@ function activateVehicle(id: VehicleId) {
       body.worldToLocal(point);
       const code = wheel[1].toLowerCase();
       pivotPositions.set(code, point.clone());
-      animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: Math.max(.32, Math.min(.62, size.y * scale * .21)), spin: 0 });
+      const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
+      const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
+      animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0 });
     }
     const steer = name.match(/steer[_\s-]*(fl|fr)/i);
     if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
@@ -1104,17 +1124,18 @@ async function run() {
       const positions = riverSurfaceGeometry.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < positions.count; i++) {
         const z = positions.getZ(i), x = positions.getX(i);
-        positions.setY(i, riverSurfaceAt(z) + Math.sin(z * .033 + clock.elapsedTime * 1.7 + x * .021) * .24 + Math.sin(z * .012 - clock.elapsedTime * .8) * .34);
+        positions.setY(i, riverSurfaceYAt(x, z) + Math.sin(z * .033 + clock.elapsedTime * 1.7 + x * .021) * .08 + Math.sin(z * .012 - clock.elapsedTime * .8) * .1);
       }
       positions.needsUpdate = true;
       riverSurfaceGeometry.computeVertexNormals();
     }
     let safeChassisY = jeep.position.y;
     wheels.forEach((wheel, i) => {
-      const wheelOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y - vehicleWheelRadius;
-      safeChassisY = Math.max(safeChassisY, groundHeights[i] - wheelOffset + .035);
+      const wheelCenterOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y;
+      const rigged = animatedModelWheels.find(item => item.index === i);
+      const contactRadius = rigged?.radius ?? vehicleWheelRadius;
+      safeChassisY = Math.max(safeChassisY, groundHeights[i] - wheelCenterOffset + contactRadius + .025);
     });
-    safeChassisY = Math.max(safeChassisY, Math.max(...groundHeights) + .08);
     jeep.position.y = safeChassisY;
     if (Math.abs(velocity) > 2) {
       wheels.forEach(wheel => {
