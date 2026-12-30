@@ -671,11 +671,11 @@ async function run() {
     (dustGeometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
 
     const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    const right = new THREE.Vector3(-forward.z, 0, forward.x);
+    const cameraRight = new THREE.Vector3(-forward.z, 0, forward.x);
     cameraLook.copy(jeep.position).add(new THREE.Vector3(0, cameraStyle === 'hood' ? 1.85 : 1.15, 0));
-    if (cameraStyle === 'chase') cameraGoal.copy(jeep.position).addScaledVector(forward, -6.6).addScaledVector(right, 2.5).add(new THREE.Vector3(0, 2.65, 0));
+    if (cameraStyle === 'chase') cameraGoal.copy(jeep.position).addScaledVector(forward, -6.6).addScaledVector(cameraRight, 2.5).add(new THREE.Vector3(0, 2.65, 0));
     else if (cameraStyle === 'hood') cameraGoal.copy(jeep.position).addScaledVector(forward, .55).add(new THREE.Vector3(0, 1.95, 0));
-    else if (cameraStyle === 'side') cameraGoal.copy(jeep.position).addScaledVector(right, 7.5).add(new THREE.Vector3(0, 2.4, 0));
+    else if (cameraStyle === 'side') cameraGoal.copy(jeep.position).addScaledVector(cameraRight, 7.5).add(new THREE.Vector3(0, 2.4, 0));
     else cameraGoal.copy(jeep.position).add(new THREE.Vector3(0, 13.5, .02));
     camera.up.set(0, cameraStyle === 'overhead' ? 0 : 1, cameraStyle === 'overhead' ? -1 : 0);
     camera.position.lerp(cameraGoal, 1 - Math.exp(-(cameraStyle === 'overhead' ? 2.7 : 5.8) * dt));
