@@ -189,7 +189,7 @@ const placedTreeKeys = new Set<string>();
 let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined;
 let expressRoadPrototype: THREE.Object3D | undefined, guardrailPrototype: THREE.Object3D | undefined, graniteBoulderPrototype: THREE.Object3D | undefined, saguaroPrototype: THREE.Object3D | undefined, redSandstoneArchPrototype: THREE.Object3D | undefined, redSandstoneMesaPrototype: THREE.Object3D | undefined, horseChestnutPrototype: THREE.Object3D | undefined;
 type RepeatedModelBatch = { mesh: THREE.InstancedMesh; sourceMatrix: THREE.Matrix4; count: number };
-let cityRoadFallback: THREE.Mesh | undefined, bridgeSupportsBuilt = false, roadFurnitureBuilt = false;
+let cityRoadFallback: THREE.Mesh | undefined, bridgeSupportsBuilt = false, roadFurnitureBuilt = false, crossingRoadBuilt = false;
 const roadSectionKeys = new Set<number>(), guardrailSectionKeys = new Set<string>();
 const roadSectionBatches: RepeatedModelBatch[] = [], guardrailBatches: RepeatedModelBatch[] = [];
 const linkedLandscapeKeys = new Set<string>();
@@ -644,6 +644,69 @@ function addCityMainRoad() {
   for (let cell = -250; cell <= 250; cell++) roadCells.set('0:' + cell, [0]);
   customWorldReady = true;
 }
+function buildCrossingRoad() {
+  if (!cityInfrastructureBuilt || crossingRoadBuilt) return;
+  const centerZ = 300, halfLength = 520, halfWidth = 6.2, segments = 130;
+  const positions = new Float32Array((segments + 1) * 2 * 3);
+  const uvs = new Float32Array((segments + 1) * 2 * 2);
+  const indices: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const x = -halfLength + 2 * halfLength * i / segments;
+    for (let side = 0; side < 2; side++) {
+      const z = centerZ + (side ? halfWidth : -halfWidth), y = (terrainHeight(x, z) ?? terrainHeight(x, centerZ) ?? 0) + .11;
+      const vertex = i * 2 + side;
+      positions.set([x, y, z], vertex * 3); uvs.set([x / 18, side * 1.1], vertex * 2);
+      if (i < segments) {
+        const a = vertex, b = a + 2;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+  }
+  const asphaltCanvas = document.createElement('canvas'); asphaltCanvas.width = asphaltCanvas.height = 512;
+  const asphaltContext = asphaltCanvas.getContext('2d')!;
+  asphaltContext.fillStyle = '#383b3c'; asphaltContext.fillRect(0, 0, 512, 512);
+  let asphaltSeed = 92741;
+  for (let i = 0; i < 11000; i++) {
+    asphaltSeed = (asphaltSeed * 1664525 + 1013904223) >>> 0;
+    const x = asphaltSeed / 4294967296 * 512;
+    asphaltSeed = (asphaltSeed * 1664525 + 1013904223) >>> 0;
+    const y = asphaltSeed / 4294967296 * 512;
+    const shade = 45 + (asphaltSeed & 31);
+    asphaltContext.fillStyle = 'rgba(' + shade + ',' + (shade + 2) + ',' + (shade + 3) + ',.18)';
+    asphaltContext.fillRect(x, y, 1.1, 1.1);
+  }
+  const asphaltMap = new THREE.CanvasTexture(asphaltCanvas);
+  asphaltMap.wrapS = asphaltMap.wrapT = THREE.RepeatWrapping; asphaltMap.anisotropy = 8;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices); geometry.computeVertexNormals();
+  const pavement = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: asphaltMap, color: '#d3d4d2', roughness: .91, metalness: .01, side: THREE.DoubleSide }));
+  pavement.receiveShadow = true; pavement.frustumCulled = true; scene.add(pavement);
+  const buildStripe = (offset: number, width: number, color: string) => {
+    const stripePositions = new Float32Array((segments + 1) * 2 * 3), stripeIndices: number[] = [];
+    for (let i = 0; i <= segments; i++) {
+      const x = -halfLength + 2 * halfLength * i / segments, z = centerZ + offset;
+      const y = (terrainHeight(x, z) ?? terrainHeight(x, centerZ) ?? 0) + .145, k = i * 2;
+      stripePositions.set([x, y, z - width * .5, x, y, z + width * .5], k * 3);
+      if (i < segments) stripeIndices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    }
+    const stripeGeometry = new THREE.BufferGeometry();
+    stripeGeometry.setAttribute('position', new THREE.BufferAttribute(stripePositions, 3)); stripeGeometry.setIndex(stripeIndices); stripeGeometry.computeVertexNormals();
+    const stripe = new THREE.Mesh(stripeGeometry, new THREE.MeshStandardMaterial({ color, roughness: .78, metalness: .01, side: THREE.DoubleSide }));
+    stripe.receiveShadow = true; scene.add(stripe);
+  };
+  buildStripe(-.16, .11, '#e7bd46'); buildStripe(.16, .11, '#e7bd46');
+  buildStripe(-5.95, .12, '#d5d4ce'); buildStripe(5.95, .12, '#d5d4ce');
+  const points: [number, number][] = [[-halfLength, centerZ], [halfLength, centerZ]], roadIndex = worldRoads.length;
+  worldRoads.push({ points, width: halfWidth * 2, surface: 'asphalt', highway: 'primary', minX: -halfLength, maxX: halfLength, minZ: centerZ - halfWidth, maxZ: centerZ + halfWidth });
+  const cellZ = Math.floor(centerZ / roadCellSize);
+  for (let cellX = Math.floor(-halfLength / roadCellSize); cellX <= Math.floor(halfLength / roadCellSize); cellX++) {
+    const key = cellX + ':' + cellZ, cell = roadCells.get(key) || [];
+    cell.push(roadIndex); roadCells.set(key, cell);
+  }
+  crossingRoadBuilt = true;
+}
 function buildCityInfrastructure() {
   if (!terrainReady || terrainHeight(-1000, riverCenterAt(-1000)) === undefined || terrainHeight(1000, riverCenterAt(1000)) === undefined) return;
   if (!cityInfrastructureBuilt) {
@@ -709,6 +772,7 @@ function buildCityInfrastructure() {
     const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, roughness: .17, metalness: .04, transparent: true, opacity: .74, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
     water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
     cityInfrastructureBuilt = true;
+    buildCrossingRoad();
   }
   if (bridgePrototype && !cityBridgeBuilt) {
     const box = new THREE.Box3().setFromObject(bridgePrototype), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
@@ -789,6 +853,7 @@ function buildGuardrails() {
   const transform = new THREE.Object3D(), radius = 1450;
   const start = Math.floor((jeep.position.z - radius) / 4) * 4, end = Math.ceil((jeep.position.z + radius) / 4) * 4;
   for (let z = start; z <= end; z += 4) for (const side of [-1, 1]) {
+    if (Math.abs(z - 300) < 8) continue;
     const key = Math.round(z / 4) + ':' + side; if (guardrailSectionKeys.has(key)) continue;
     const x = side * 6.8, roadY = bridgeSurfaceHeight(0, z) ?? terrainHeight(0, z), ground = terrainHeight(x, z);
     if (ground === undefined || roadY === undefined) continue;
