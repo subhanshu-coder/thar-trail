@@ -63,8 +63,8 @@ const files = [
     signature: Buffer.from('glTF')
   },
   {
-    name: 'steel-truss-bridge.glb',
-    url: 'https://tevy.dev/models/steel-truss-bridge/v1/lod0.glb',
+    name: 'stone-arch-bridge.glb',
+    url: 'https://tevy.dev/models/stone-arch-bridge/v1/lod0.glb',
     signature: Buffer.from('glTF')
   },
   {
