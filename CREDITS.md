@@ -10,3 +10,4 @@
 - [Sand 01](https://polyhaven.com/a/sand_01) by Rob Tuytel, Poly Haven — 1K diffuse, OpenGL normal, roughness, and ambient-occlusion maps; CC0.
 - [Rogland Overcast](https://polyhaven.com/a/rogland_overcast) by Greg Zaal, Poly Haven — 2K HDRI environment; CC0.
 - [Off-Road Vehicle](https://mint.gg/free-3d-models/off-road-4x4-vehicle) — generic open-top 4×4 GLB with embedded PBR maps; CC0 1.0. Used as the jeep visual and rescaled for the game. The model is not a branded Jeep or a custom Thar model.
+- [Savanna Acacia Tree](https://mint.gg/free-3d-models/savanna-acacia-tree) — realistic textured GLB; CC0 1.0. Placed only at OSM-mapped tree nodes and tree rows. This is an acacia model, not a verified Prosopis cineraria (khejri) specimen.
