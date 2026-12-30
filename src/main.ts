@@ -17,7 +17,7 @@ const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `<canvas id="view"></canvas>
   <div class="hud top"><div class="brand"><span>RAJASTHAN · INDIA</span><b>THAR TRAIL</b><small>JAISALMER · OFF-ROAD TEST DRIVE</small></div><div class="status-stack"><div id="status" class="status">CONNECTING TO COPERNICUS GLO-30…</div><div id="cameraMode" class="status mode">CHASE CAMERA · C TO CHANGE</div></div></div>
   <div class="hud vehicle-hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear"><b id="gear">N</b><small>GEAR</small></div><div class="rpm"><div>ENGINE RPM <span id="rpm">850</span></div><div class="rpm-track"><i id="rpmBar"></i></div></div><div class="vehicle-name">4×4 DESERT JEEP</div></div>
-  <div class="hud bottom"><div class="location">JAISALMER FORT<div>26°54′46.6″ N · 70°54′45.0″ E</div></div><div class="help"><b>W</b> accelerate &nbsp; <b>S</b> brake/reverse &nbsp; <b>A / D</b> steer<br><b>SPACE</b> handbrake &nbsp; <b>C</b> chase/hood view &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>`;
+  <div class="hud bottom"><div class="location">JAISALMER FORT<div>26°54′46.6″ N · 70°54′45.0″ E</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>SPACE</b> handbrake &nbsp; <b>C</b> chase/hood view &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>`;
 
 const status = document.querySelector<HTMLDivElement>('#status')!;
 const cameraMode = document.querySelector<HTMLDivElement>('#cameraMode')!;
@@ -26,6 +26,15 @@ const gearReadout = document.querySelector<HTMLSpanElement>('#gear')!;
 const rpmReadout = document.querySelector<HTMLSpanElement>('#rpm')!;
 const rpmBar = document.querySelector<HTMLElement>('#rpmBar')!;
 const mode = document.querySelector<HTMLDivElement>('#renderMode')!;
+function showFatalError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error('Thar Trail startup/render error:', error);
+  status.textContent = 'GAME ERROR · ' + message.slice(0, 90);
+  status.classList.add('error');
+  mode.textContent = 'RELOAD AFTER ERROR';
+}
+window.addEventListener('error', event => showFatalError(event.error || event.message));
+window.addEventListener('unhandledrejection', event => showFatalError(event.reason));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#93b9d0');
 scene.fog = new THREE.FogExp2('#c9aa83', 0.000012);
@@ -375,7 +384,8 @@ const cameraLook = new THREE.Vector3();
 const lastCamera = new THREE.Vector3();
 document.addEventListener('keydown', event => {
   keys.add(event.code);
-  if (event.code === 'KeyW' || event.code === 'KeyS') startEngineAudio();
+  if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
+  if (event.code === 'KeyW' || event.code === 'KeyS' || event.code === 'ArrowUp' || event.code === 'ArrowDown') startEngineAudio();
   if (event.code === 'KeyC' && !event.repeat) {
     cameraStyle = cameraStyle === 'chase' ? 'hood' : 'chase';
     cameraMode.textContent = cameraStyle === 'chase' ? 'CHASE CAMERA · C TO CHANGE' : 'HOOD CAMERA · C TO CHANGE';
@@ -424,17 +434,23 @@ async function run() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
-    const scenePass = pass(scene, camera);
-    scenePass.setMRT(mrt({ output, velocity: motionVelocity }));
-    const blurAmount = uniform(0.18);
-    const rayPass = godrays(scenePass.getTextureNode('depth'), camera, sun);
-    rayPass.raymarchSteps.value = 32;
-    rayPass.density.value = 0.18;
-    rayPass.maxDensity.value = 0.22;
-    rayPass.distanceAttenuation.value = 1.6;
-    const litScene = scenePass.getTextureNode('output').add(rayPass.getTextureNode());
-    postProcessing = new PostProcessing(renderer);
-    postProcessing.outputNode = motionBlur(litScene, scenePass.getTextureNode('velocity').mul(blurAmount));
+    try {
+      const scenePass = pass(scene, camera);
+      scenePass.setMRT(mrt({ output, velocity: motionVelocity }));
+      const blurAmount = uniform(0.18);
+      const rayPass = godrays(scenePass.getTextureNode('depth'), camera, sun);
+      rayPass.raymarchSteps.value = 32;
+      rayPass.density.value = 0.18;
+      rayPass.maxDensity.value = 0.22;
+      rayPass.distanceAttenuation.value = 1.6;
+      const litScene = scenePass.getTextureNode('output').add(rayPass.getTextureNode());
+      postProcessing = new PostProcessing(renderer);
+      postProcessing.outputNode = motionBlur(litScene, scenePass.getTextureNode('velocity').mul(blurAmount));
+    } catch (error) {
+      console.warn('WebGPU effects setup failed; rendering the scene without post-processing.', error);
+      postProcessing = undefined;
+      mode.textContent = 'WEBGPU · EFFECTS OFF';
+    }
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -444,9 +460,9 @@ async function run() {
   function frame() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.04);
-    const throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+    const throttle = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const handbrake = keys.has('Space');
-    const steerInput = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
+    const steerInput = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
     const fixedStep = 1 / 120;
     physicsAccumulator += dt;
     while (physicsAccumulator >= fixedStep) {
@@ -544,7 +560,15 @@ async function run() {
     if (Math.abs(jeep.position.x - lastCamera.x) > 80 || Math.abs(jeep.position.z - lastCamera.z) > 80) {
       worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z });
     }
-    if (postProcessing) postProcessing.render(); else renderer.render(scene, camera);
+    if (postProcessing) {
+      try { postProcessing.render(); }
+      catch (error) {
+        console.warn('WebGPU post-processing failed; disabling effects and continuing to render.', error);
+        postProcessing = undefined;
+        mode.textContent = renderer instanceof WebGPURenderer ? 'WEBGPU · EFFECTS OFF' : 'WEBGL2 FALLBACK';
+        renderer.render(scene, camera);
+      }
+    } else renderer.render(scene, camera);
   }
   camera.position.set(0, 4, 8);
   camera.lookAt(0, 1, -5);
@@ -552,4 +576,4 @@ async function run() {
   addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
   setInterval(() => worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z }), 350);
 }
-void run();
+void run().catch(showFatalError);
