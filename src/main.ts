@@ -1226,9 +1226,9 @@ function activateVehicle(id: VehicleId) {
   const pivotPositions = new Map<string, THREE.Vector3>();
   const wheelCandidates = new Map<string, THREE.Object3D[]>();
   model.traverse(object => {
-    const name = object.name.toLowerCase(), wheel = name.match(/wheel[_\\s-]*(fl|fr|rl|rr)/i);
+    const name = object.name.toLowerCase(), wheel = name.match(/wheel[_\s-]*(fl|fr|rl|rr)/i);
     if (wheel) { const code = wheel[1].toLowerCase(), list = wheelCandidates.get(code) || []; list.push(object); wheelCandidates.set(code, list); }
-    const steer = name.match(/steer[_\\s-]*(fl|fr)/i);
+    const steer = name.match(/steer[_\s-]*(fl|fr)/i);
     if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
   });
   const order = ['fl', 'fr', 'rl', 'rr'];
@@ -1243,7 +1243,6 @@ function activateVehicle(id: VehicleId) {
     const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
     animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
   }
-  const order = ['fl', 'fr', 'rl', 'rr'];
   order.forEach((key, index) => {
     const point = pivotPositions.get(key);
     if (!point || !wheels[index]) return;
