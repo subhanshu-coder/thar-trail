@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { PostProcessing } from 'three/webgpu';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
-import { mrt, output, pass, uniform, velocity } from 'three/tsl';
+import { mrt, output, pass, uniform, velocity as motionVelocity } from 'three/tsl';
 import './style.css';
 
 type TileMessage = { type: 'tile'; key: string; x: number; z: number; cols: number; rows: number; heights: ArrayBuffer; spacingX: number; spacingZ: number; originElevation: number };
@@ -424,7 +424,7 @@ async function run() {
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
     const scenePass = pass(scene, camera);
-    scenePass.setMRT(mrt({ output, velocity }));
+    scenePass.setMRT(mrt({ output, velocity: motionVelocity }));
     const blurAmount = uniform(0.18);
     postProcessing = new PostProcessing(renderer);
     postProcessing.outputNode = motionBlur(scenePass.getTextureNode(), scenePass.getTextureNode('velocity').mul(blurAmount));
