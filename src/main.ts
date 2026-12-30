@@ -1090,7 +1090,7 @@ async function run() {
       loadedVehicleCount++;
     });
   });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.0));
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
     try {
@@ -1180,20 +1180,7 @@ async function run() {
     });
     for (const wheel of animatedModelWheels) { wheel.spin -= velocity * dt / wheel.radius; wheel.object.rotation.x = wheel.baseRotation + wheel.spin; }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
-    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * .42 % 1);
-    if (riverSurfaceGeometry) {
-      const positions = riverSurfaceGeometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < positions.count; i++) {
-        const z = positions.getZ(i), x = positions.getX(i);
-        const centerX = riverCenterAt(z), ground = terrainHeight(x, z) ?? riverSurfaceYAt(x, z);
-        const inChannel = Math.abs(x - centerX) <= 6;
-        const bankLimit = ground + (inChannel ? .9 : .1);
-        const waves = Math.sin(z * .033 + clock.elapsedTime * 3.2 + x * .021) * .21 + Math.sin(z * .012 - clock.elapsedTime * 1.5) * .15;
-        positions.setY(i, Math.min(riverSurfaceYAt(x, z) + waves, bankLimit));
-      }
-      positions.needsUpdate = true;
-      riverSurfaceGeometry.computeVertexNormals();
-    }
+    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * .62 % 1);
     let safeChassisY = -Infinity;
     wheels.forEach((wheel, i) => {
       const wheelCenterOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y;
