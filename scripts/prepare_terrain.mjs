@@ -34,7 +34,7 @@ const px1 = Math.min(width, Math.ceil(originPx + maxX / mppX) + 1);
 const py0 = Math.max(0, Math.floor(originPy + minZ / mppZ));
 const py1 = Math.min(height, Math.ceil(originPy + maxZ / mppZ) + 1);
 const raster = await image.readRasters({ window: [px0, py0, px1, py1], interleave: true });
-const source = raster[0];
+const source = ArrayBuffer.isView(raster) ? raster : raster[0];
 const cols = px1 - px0, rows = py1 - py0;
 const sample = (x, y) => Number(source[y * cols + x]);
 const ox = Math.max(0, Math.min(cols - 1, Math.round(originPx - px0)));
