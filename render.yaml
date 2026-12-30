@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: thar-trail
+    runtime: static
+    buildCommand: echo "Publishing the static map preview"
+    staticPublishPath: .
