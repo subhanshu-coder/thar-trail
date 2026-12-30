@@ -721,16 +721,69 @@ for (const z of [-1.16, 1.16]) for (const x of [-.84, .84]) {
   wheels.push({ pivot, spin, tire, front: z < 0, x, z, baseY: 0.54, travel: 0, travelVelocity: 0 });
 }
 const blockoutParts = [...body.children];
+let fallbackVariantNode: THREE.Group | undefined;
 
+function activateFallbackVehicle(spec: VehicleSpec) {
+  if (currentVehicleNode) {
+    body.remove(currentVehicleNode);
+    currentVehicleNode = undefined;
+  }
+  if (fallbackVariantNode) body.remove(fallbackVariantNode);
+  blockoutParts.forEach(part => { part.visible = true; });
+  const variant = new THREE.Group();
+  variant.name = 'selectable fallback ' + spec.id;
+  const paint = new THREE.MeshStandardMaterial({ color: spec.id === 'dune-buggy' ? '#c36a28' : spec.id === 'pickup-truck' ? '#52605a' : spec.id === 'armoured-scrap-truck' ? '#51483b' : spec.id === 'military-utility-vehicle' ? '#59604a' : '#65734d', roughness: .72, metalness: .08 });
+  const trim = new THREE.MeshStandardMaterial({ color: '#202321', roughness: .82, metalness: .18 });
+  const addBox = (name: string, size: [number, number, number], position: [number, number, number], material: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+    mesh.name = name; mesh.position.set(...position); mesh.castShadow = true; mesh.receiveShadow = true; variant.add(mesh);
+  };
+  if (spec.id === 'dune-buggy') {
+    blockoutParts.forEach(part => { if (/door skin|windscreen/i.test(part.name)) part.visible = false; });
+    for (const x of [-.85, .85]) {
+      addBox('buggy roll cage side', [.075, .85, .075], [x, 1.92, .28], trim);
+      addBox('buggy roll cage roof rail', [.075, .075, 1.72], [x, 2.34, .28], trim);
+    }
+    addBox('buggy rear crossbar', [1.77, .075, .075], [0, 2.34, 1.08], trim);
+  } else if (spec.id === 'pickup-truck') {
+    addBox('pickup cargo bed', [1.62, .38, 1.48], [0, 1.43, .91], paint);
+    addBox('pickup bed floor', [1.42, .07, 1.26], [0, 1.63, .91], trim);
+    for (const x of [-.77, .77]) addBox('pickup bed side', [.09, .32, 1.38], [x, 1.72, .91], paint);
+    addBox('pickup tailgate', [1.55, .33, .09], [0, 1.7, 1.62], paint);
+  } else if (spec.id === 'armoured-scrap-truck') {
+    addBox('armoured upper cabin', [1.74, .62, 1.65], [0, 1.75, -.45], paint);
+    addBox('armoured roof plate', [1.95, .14, 1.88], [0, 2.13, -.4], trim);
+    addBox('armoured cargo shell', [1.9, .78, 1.55], [0, 1.58, .96], paint);
+    addBox('armoured front bumper', [2.18, .19, .22], [0, .8, -1.9], trim);
+  } else if (spec.id === 'military-utility-vehicle') {
+    addBox('utility canvas roof', [1.88, .16, 2.2], [0, 2.08, .05], paint);
+    for (const x of [-.88, .88]) addBox('utility roof support', [.07, .78, .07], [x, 1.69, .12], trim);
+    addBox('utility rear cargo box', [1.62, .44, 1.12], [0, 1.43, .96], paint);
+    addBox('utility front bumper', [2.12, .17, .2], [0, .78, -1.84], trim);
+  } else {
+    addBox('trail 4x4 roof panel', [1.84, .1, 1.66], [0, 2.3, .15], trim);
+  }
+  body.add(variant);
+  fallbackVariantNode = variant;
+  activeVehicleSpec = spec;
+  requestedVehicleId = spec.id;
+  vehicleHalfWidth = spec.id === 'armoured-scrap-truck' ? 1.25 : spec.id === 'pickup-truck' ? 1.08 : .98;
+  vehicleHalfLength = spec.length * .5;
+  vehicleWheelRadius = .48;
+  vehicleSelect.value = spec.id;
+  vehicleLoadState.textContent = 'MODEL UNAVAILABLE · ' + spec.label;
+  velocity = 0; steering = 0;
+  return true;
+}
 
 function activateVehicle(id: VehicleId) {
   requestedVehicleId = id;
   const spec = vehicleSpecs.find(item => item.id === id)!;
   const asset = vehicleModelAssets.get(id);
-  if (!asset) {
-    vehicleSelect.value = id;
-    vehicleLoadState.textContent = 'LOADING';
-    return false;
+  if (!asset) return activateFallbackVehicle(spec);
+  if (fallbackVariantNode) {
+    body.remove(fallbackVariantNode);
+    fallbackVariantNode = undefined;
   }
   const { prototype, size, center, minY } = asset;
   const model = prototype.clone(true);
@@ -787,11 +840,8 @@ function activateVehicle(id: VehicleId) {
 vehicleSelect.addEventListener('change', () => activateVehicle(vehicleSelect.value as VehicleId));
 document.addEventListener('keydown', event => {
   if (event.code === 'KeyV' && !event.repeat) {
-    const available = vehicleSpecs.filter(spec => vehicleModelAssets.has(spec.id));
-    if (available.length) {
-      const index = available.findIndex(spec => spec.id === requestedVehicleId);
-      activateVehicle(available[(index + 1) % available.length].id);
-    }
+    const index = vehicleSpecs.findIndex(spec => spec.id === requestedVehicleId);
+    activateVehicle(vehicleSpecs[(index + 1 + vehicleSpecs.length) % vehicleSpecs.length].id);
   }
 });
 
@@ -917,7 +967,6 @@ async function run() {
   void new GLTFLoader().loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/steel-truss-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
-  blockoutParts.forEach(part => { part.visible = false; });
   vehicleSpecs.forEach(spec => {
     void new GLTFLoader().loadAsync('/assets/' + spec.file).then(gltf => {
       const bounds = new THREE.Box3().setFromObject(gltf.scene);
@@ -941,11 +990,8 @@ async function run() {
     }).catch(error => {
       console.error('Playable vehicle model failed to load:', spec.label, error);
       const option = vehicleSelect.querySelector<HTMLOptionElement>('option[value="' + spec.id + '"]');
-      if (option) option.disabled = true;
-      if (requestedVehicleId === spec.id && !currentVehicleNode) {
-        blockoutParts.forEach(part => { part.visible = true; });
-        vehicleLoadState.textContent = 'MODEL FAILED · DEMO BODY';
-      }
+      if (option) option.disabled = false;
+      if (requestedVehicleId === spec.id) activateFallbackVehicle(spec);
       loadedVehicleCount++;
     });
   });
