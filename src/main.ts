@@ -1286,8 +1286,9 @@ function activateVehicle(id: VehicleId) {
       while (current && current !== model) { if (current === ancestor) return true; current = current.parent; }
       return current === ancestor;
     });
-    let object = candidates[0], parent = object.parent;
-    while (parent && parent !== model && containsAll(parent)) { object = parent; parent = parent.parent; }
+    let object = candidates[0];
+    while (object !== model && !containsAll(object)) object = object.parent ?? model;
+    if (object === model) object = candidates[0];
     const point = object.getWorldPosition(new THREE.Vector3()); body.worldToLocal(point);
     pivotPositions.set(code, point.clone());
     const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
