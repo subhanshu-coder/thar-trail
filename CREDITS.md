@@ -4,7 +4,9 @@
 - geotiff.js — MIT license (retained as a dependency for optional real DEM experiments; the shipped custom-city world uses generated terrain instead).
 - [Sand 01](https://polyhaven.com/a/sand_01) by Rob Tuytel, Poly Haven — 1K diffuse, OpenGL normal, roughness, and ambient-occlusion maps; CC0.
 - [Rogland Overcast](https://polyhaven.com/a/rogland_overcast) by Greg Zaal, Poly Haven — 2K HDRI environment; CC0.
-- [Dune Buggy](https://tevy.dev/models/dune-buggy) by tevy — 3.8 m open-frame vehicle GLB with separate named wheel and steering pivots; CC0 1.0. Used as the integrated playable off-road vehicle; its four model wheel pivots are driven by game speed and steering.
+- [Off-Road 4x4](https://tevy.dev/models/offroad-4x4) by tevy — 4.2 m boxy two-door 4×4 GLB with named wheel and steering pivots; CC0 1.0. First selectable playable vehicle.
+- [Dune Buggy](https://tevy.dev/models/dune-buggy) by tevy — 3.8 m open-frame vehicle GLB with named wheel and steering pivots; CC0 1.0. Selectable playable vehicle.
+- [Crew-Cab Pickup](https://tevy.dev/models/pickup-truck) by tevy — 5.3 m four-door pickup GLB with named wheel and steering pivots; CC0 1.0. Selectable playable vehicle.
 - [Savanna Acacia Tree](https://mint.gg/free-3d-models/savanna-acacia-tree) — realistic textured GLB; CC0 1.0. Used for procedural city landscaping; species is not claimed to be a local botanical match.
 - [Date Palm Tree](https://mint.gg/free-3d-models/date-palm-tree) — realistic textured GLB; CC0 1.0.
 - [Indian House](https://mint.gg/free-3d-models/indian-house) — textured house GLB; CC0 1.0.
