@@ -45,7 +45,40 @@ scene.add(sun);
 
 const meshes = new Map<string, THREE.Mesh>();
 const terrainTiles = new Map<string, TerrainTile>();
-const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
+
+function proceduralTexture(kind: 'albedo' | 'normal' | 'roughness') {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(512, 512);
+  let seed = 19650423;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 512 * 512; i++) {
+    const noise = random() - .5;
+    if (kind === 'albedo') { const value = Math.round(247 + noise * 18); image.data.set([value, Math.round(value * .98), Math.round(value * .92), 255], i * 4); }
+    else if (kind === 'normal') { const value = Math.round(127 + noise * 28); image.data.set([value, Math.round(128 + noise * 20), 246, 255], i * 4); }
+    else { const value = Math.round(224 + noise * 35); image.data.set([value, value, value, 255], i * 4); }
+  }
+  ctx.putImageData(image, 0, 0);
+  if (kind === 'albedo') {
+    for (let i = 0; i < 9500; i++) {
+      const x = random() * 512, y = random() * 512, radius = .4 + random() * 2.8;
+      const shade = Math.floor(132 + random() * 72);
+      ctx.fillStyle = 'rgba(' + (shade + 40) + ',' + (shade + 20) + ',' + (shade - 6) + ',' + (.08 + random() * .18) + ')';
+      ctx.beginPath(); ctx.ellipse(x, y, radius * 1.4, radius, random() * Math.PI, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = .12; ctx.strokeStyle = '#815f3c'; ctx.lineWidth = 1.4;
+    for (let y = -20; y < 540; y += 22) { ctx.beginPath(); ctx.moveTo(-10, y); ctx.bezierCurveTo(150, y - 5, 350, y + 7, 525, y - 3); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 8;
+  if (kind === 'albedo') texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+const sandAlbedo = proceduralTexture('albedo');
+const sandNormal = proceduralTexture('normal');
+const sandRoughness = proceduralTexture('roughness');
+const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, roughness: 0.96, metalness: 0 });
 const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
 function terrainHeight(x: number, z: number): number | undefined {
   for (const tile of terrainTiles.values()) {
@@ -81,12 +114,12 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
-  const positions = new Float32Array(heights.length * 3);
+  const positions = new Float32Array(heights.length * 3);\n  const uvs = new Float32Array(heights.length * 2);
   for (let j = 0; j < data.rows; j++) for (let i = 0; i < data.cols; i++) {
     const k = j * data.cols + i;
     positions[k * 3] = data.x + i * data.spacingX;
     positions[k * 3 + 1] = heights[k] - data.originElevation;
-    positions[k * 3 + 2] = data.z + j * data.spacingZ;
+    positions[k * 3 + 2] = data.z + j * data.spacingZ;\n    uvs[k * 2] = positions[k * 3] / 16; uvs[k * 2 + 1] = positions[k * 3 + 2] / 16;
   }
   const indices = new Uint32Array((data.cols - 1) * (data.rows - 1) * 6);
   let at = 0;
