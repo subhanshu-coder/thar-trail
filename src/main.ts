@@ -487,22 +487,22 @@ function riverCenterAt(z: number) { return 5 * Math.sin((z - 10) * .0015) + 1.8 
 function riverHalfWidthAt(z: number) { return 18 + 1.5 * Math.sin(z * .003); }
 function riverSurfaceAt(x: number, z: number) {
   const centerX = riverCenterAt(z), centerGround = terrainHeight(centerX, z) ?? terrainHeight(0, z) ?? 28;
-  const bank = terrainHeight(x, z);
-  const channelLevel = centerGround + .42;
+  const bank = terrainHeight(x, z), channelLevel = centerGround + .62;
+  if (Math.abs(x - centerX) <= 6) return channelLevel;
   return bank === undefined ? channelLevel : Math.min(channelLevel, bank + .08);
 }
 function riverSurfaceYAt(x: number, z: number) { return riverSurfaceAt(x, z); }
 function placeRiverCattails() {
   if (!cattailStripPrototype && !cattailClumpPrototype) return;
-  for (let z = -350; z <= 350; z += 28) {
-    if (Math.abs(z) < 36) continue;
+  for (let z = -460; z <= 460; z += 18) {
+    if (Math.abs(z) < 8) continue;
     const center = riverCenterAt(z), halfWidth = riverHalfWidthAt(z);
     for (const side of [-1, 1]) {
       const x = center + side * (halfWidth + 2.8), key = Math.round(x / 4) + ':' + Math.round(z / 4);
       if (riverPlantKeys.has(key)) continue;
       const ground = terrainHeight(x, z);
       if (ground === undefined) continue;
-      const useStrip = cattailStripPrototype && (Math.abs(z) % 56 === 0 || !cattailClumpPrototype);
+      const useStrip = cattailStripPrototype && (Math.abs(z) % 72 === 0 || !cattailClumpPrototype);
       const prototype = useStrip ? cattailStripPrototype : cattailClumpPrototype;
       if (!prototype) continue;
       const plant = prototype.clone(true);
@@ -1112,6 +1112,8 @@ async function run() {
       else velocity *= Math.exp(-(handbrake ? 5.5 : 1.0) * fixedStep);
       if (handbrake && throttle === 0) velocity *= Math.exp(-5 * fixedStep);
       velocity = THREE.MathUtils.clamp(velocity, -activeVehicleSpec.reverseSpeed, activeVehicleSpec.maxSpeed);
+      const inRiver = Math.abs(jeep.position.x - riverCenterAt(jeep.position.z)) < riverHalfWidthAt(jeep.position.z);
+      if (inRiver) velocity *= Math.exp(-.22 * fixedStep);
       steering = THREE.MathUtils.damp(steering, steerInput, 8, fixedStep);
       yaw += steering * activeVehicleSpec.steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 0.78) * Math.sign(velocity || 1) * fixedStep;
       const nextX = jeep.position.x - Math.sin(yaw) * velocity * fixedStep;
@@ -1157,13 +1159,15 @@ async function run() {
     });
     for (const wheel of animatedModelWheels) { wheel.spin -= velocity * dt / wheel.radius; wheel.object.rotation.x = wheel.baseRotation + wheel.spin; }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
-    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * .085 % 1);
+    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * .42 % 1);
     if (riverSurfaceGeometry) {
       const positions = riverSurfaceGeometry.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < positions.count; i++) {
         const z = positions.getZ(i), x = positions.getX(i);
-        const bankLimit = (terrainHeight(x, z) ?? riverSurfaceYAt(x, z)) + .1;
-        const waves = Math.sin(z * .033 + clock.elapsedTime * 1.7 + x * .021) * .12 + Math.sin(z * .012 - clock.elapsedTime * .8) * .09;
+        const centerX = riverCenterAt(z), ground = terrainHeight(x, z) ?? riverSurfaceYAt(x, z);
+        const inChannel = Math.abs(x - centerX) <= 6;
+        const bankLimit = ground + (inChannel ? .9 : .1);
+        const waves = Math.sin(z * .033 + clock.elapsedTime * 3.2 + x * .021) * .21 + Math.sin(z * .012 - clock.elapsedTime * 1.5) * .15;
         positions.setY(i, Math.min(riverSurfaceYAt(x, z) + waves, bankLimit));
       }
       positions.needsUpdate = true;
