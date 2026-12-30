@@ -9,18 +9,18 @@ Open the [live Render build](https://thar-trail-phase1.onrender.com/).
 - **W / ↑, S / ↓** throttle, brake, and reverse
 - **A / ←, D / →** steer
 - **Space** handbrake
-- **C** switch chase and hood cameras
+- **1 / 2 / 3 / 4** chase, hood, side, overhead cameras; **C** cycle views
 - **R** reset
 
-Click the game canvas before driving so it receives keyboard input.
+Click the game canvas before driving so it receives keyboard input. Click the corner map to enlarge it; use + / − to zoom.
 
 ## Current implementation
 
 - Vite + TypeScript, Three.js WebGL2 default renderer, with WebGPU available using `?renderer=webgpu`.
 - Local streamed Copernicus GLO-30 elevation tiles, converted at build time into metre-scaled terrain. The terrain worker loads and unloads tiles around the jeep.
-- A CC0 open-top off-road 4×4 GLB with embedded PBR textures, scaled as the game jeep. It is a static visual mesh: its wheels do not steer or articulate.
+- A CC0 open-top off-road 4×4 GLB with embedded PBR textures, with visible procedural wheel assemblies that steer, articulate, spin, and show tread blocks.
 - 120 Hz fixed-step custom vehicle updates on the main thread, four terrain height samples, spring-damper wheel travel, body pitch/roll, basic keyboard driving, chase/hood views, HUD, and synthesized engine tone.
-- Subdivided terrain with wind-aligned procedural dune ridges. Build-time OpenStreetMap import draws mapped road centerlines as terrain-following road strips and mapped building footprints as simple extrusions. Tyres lay persistent shallow ruts only on soil/off-road and mapped unpaved surfaces; mapped paved roads are excluded.
+- Terrain mesh density is kept at DEM resolution to reduce frame cost. Build-time OpenStreetMap import draws mapped roads and building footprints. The clickable local map shows nearby OSM roads and the jeep heading. Tyres lay persistent ruts and visible wheel stamps on soil/off-road and mapped unpaved surfaces; mapped paved roads are excluded.
 - CC0 Poly Haven Sand 01 diffuse, OpenGL normal, roughness, and AO maps; CC0 Poly Haven Rogland Overcast HDRI for environment lighting; physical daylight sky; soft shadow maps; ACES tone mapping.
 - WebGPU screen-space motion blur and raymarched god rays. The WebGL2 fallback renders without these WebGPU post-processing effects.
 - A simple GPU-drawn dust point trail while accelerating.
