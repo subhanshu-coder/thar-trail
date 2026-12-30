@@ -21,6 +21,16 @@ const files = [
     signature: Buffer.from('glTF')
   },
   {
+    name: 'date-palm-tree.glb',
+    url: 'https://mint.gg/free-3d-models/download/date-palm-tree.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
+    name: 'desert-adobe-house.glb',
+    url: 'https://mint.gg/free-3d-models/download/desert-adobe-house.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
     name: 'indian-house.glb',
     url: 'https://mint.gg/free-3d-models/download/indian-house.glb',
     signature: Buffer.from('glTF')

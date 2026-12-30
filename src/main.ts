@@ -172,7 +172,7 @@ type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; m
 const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
-let treePrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined;
+let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined; let customSettlementBuilt = false, settlementPalmsPlaced = false; const settlementSites: { x: number; z: number; angle: number }[] = [];
 let osmMapReady = false, customSettlementBuilt = false;
 function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
   const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
@@ -238,11 +238,28 @@ function addHouseCollision(x: number, z: number, halfW: number, halfD: number, a
   for (const [lx, lz] of [[-halfW, -halfD], [halfW, -halfD], [halfW, halfD], [-halfW, halfD]]) points.push([x + lx * c - lz * sn, z + lx * sn + lz * c]);
   buildingSolids.push({ points, minX: Math.min(...points.map(p => p[0])), maxX: Math.max(...points.map(p => p[0])), minZ: Math.min(...points.map(p => p[1])), maxZ: Math.max(...points.map(p => p[1])) });
 }
+function placeSettlementPalms() {
+  if (!customSettlementBuilt || !datePalmPrototype || settlementPalmsPlaced) return;
+  const palmBox = new THREE.Box3().setFromObject(datePalmPrototype), palmSize = palmBox.getSize(new THREE.Vector3());
+  const scale = 7.2 / Math.max(.1, palmSize.y);
+  for (let i = 1; i < settlementSites.length; i += 4) {
+    const home = settlementSites[i], angle = home.angle + Math.PI / 2;
+    const x = home.x + Math.cos(angle) * 8, z = home.z + Math.sin(angle) * 8;
+    if (nearRoad(x, z, 4)) continue;
+    const ground = terrainHeight(x, z); if (ground === undefined) continue;
+    const palm = datePalmPrototype.clone(true);
+    palm.scale.setScalar(scale * (.92 + (i % 3) * .06));
+    palm.position.set(x, ground - palmBox.min.y * palm.scale.y, z);
+    palm.rotation.y = (i * 1.71) % (Math.PI * 2);
+    palm.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+    scene.add(palm);
+  }
+  settlementPalmsPlaced = true;
+}
 function buildCustomSettlement() {
-  if (customSettlementBuilt || !osmMapReady || !terrainReady || !housePrototype || !haveliPrototype) return;
-  const houseBox = housePrototype ? new THREE.Box3().setFromObject(housePrototype) : undefined;
-  const haveliBox = haveliPrototype ? new THREE.Box3().setFromObject(haveliPrototype) : undefined;
-  const houseSize = houseBox?.getSize(new THREE.Vector3()), haveliSize = haveliBox?.getSize(new THREE.Vector3());
+  if (customSettlementBuilt || !osmMapReady || !terrainReady || !housePrototype || !adobeHousePrototype || !haveliPrototype) return;
+  const houseBox = new THREE.Box3().setFromObject(housePrototype), adobeBox = new THREE.Box3().setFromObject(adobeHousePrototype), haveliBox = new THREE.Box3().setFromObject(haveliPrototype);
+  const houseSize = houseBox.getSize(new THREE.Vector3()), adobeSize = adobeBox.getSize(new THREE.Vector3()), haveliSize = haveliBox.getSize(new THREE.Vector3());
   const candidates: { x: number; z: number; roughness: number; distance: number }[] = [];
   for (let z = -190; z <= 190; z += 14) for (let x = -190; x <= 190; x += 14) {
     const wx = spawnX + x, wz = spawnZ + z, distance = Math.hypot(x, z);
@@ -256,17 +273,16 @@ function buildCustomSettlement() {
   candidates.sort((a, b) => a.roughness - b.roughness || a.distance - b.distance);
   const selected: typeof candidates = [];
   for (const item of candidates) {
-    if (selected.every(other => Math.hypot(other.x - item.x, other.z - item.z) > 17)) selected.push(item);
-    if (selected.length >= 11) break;
+    if (selected.every(other => Math.hypot(other.x - item.x, other.z - item.z) > 16)) selected.push(item);
+    if (selected.length >= 16) break;
   }
   let built = 0;
   selected.forEach((site, i) => {
-    const useHaveli = i === 5 && haveliPrototype && haveliSize && haveliBox;
-    const template = useHaveli ? haveliPrototype : housePrototype || haveliPrototype;
-    const size = useHaveli ? haveliSize : houseSize || haveliSize;
-    const box = useHaveli ? haveliBox : houseBox || haveliBox;
-    if (!template || !size || !box) return;
-    const scale = useHaveli ? 2.55 : 2.25 + ((i * 37) % 5) * .1;
+    const useHaveli = i % 7 === 5, useAdobe = !useHaveli && i % 3 === 0;
+    const template = useHaveli ? haveliPrototype : useAdobe ? adobeHousePrototype : housePrototype;
+    const size = useHaveli ? haveliSize : useAdobe ? adobeSize : houseSize;
+    const box = useHaveli ? haveliBox : useAdobe ? adobeBox : houseBox;
+    const scale = useHaveli ? 2.35 : useAdobe ? 2.1 + (i % 3) * .12 : 2.15 + ((i * 37) % 5) * .1;
     const width = size.x * scale, depth = size.z * scale;
     const heights = [[0, 0], [-width / 2, -depth / 2], [width / 2, -depth / 2], [width / 2, depth / 2], [-width / 2, depth / 2]]
       .map(([dx, dz]) => terrainHeight(site.x + dx, site.z + dz)).filter((v): v is number => v !== undefined);
@@ -279,11 +295,13 @@ function buildCustomSettlement() {
     model.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
     root.add(model); scene.add(root);
     addHouseCollision(site.x, site.z, width * .53, depth * .53, angle);
+    settlementSites.push({ x: site.x, z: site.z, angle });
     built++;
   });
   customSettlementBuilt = true;
-  status.textContent = built ? 'CUSTOM DESERT VILLAGE · OSM ROADS · SOLID HOUSES' : 'OSM ROADS · NO FLAT HOUSE PLOTS FOUND';
-  console.info('Custom desert settlement built:', built, '3D model houses');
+  placeSettlementPalms();
+  status.textContent = built ? 'MIXED DESERT VILLAGE · 3 HOUSE MODELS · DATE PALMS · OSM ROADS' : 'OSM ROADS · NO FLAT HOUSE PLOTS FOUND';
+  console.info('Custom desert settlement built:', built, 'varied 3D model houses');
 }
 function hardRoad(surface: string, highway: string) {
   if (/asphalt|concrete|paved|paving_stones|cobblestone|metal|wood/.test(surface)) return true;
@@ -679,7 +697,9 @@ async function run() {
     scene.environmentIntensity = 0.65;
   }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
   void new GLTFLoader().loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
+  void new GLTFLoader().loadAsync('/assets/date-palm-tree.glb').then(gltf => { datePalmPrototype = gltf.scene; placeSettlementPalms(); }).catch(error => console.warn('CC0 date-palm model unavailable; mapped acacia trees remain:', error));
   void new GLTFLoader().loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
+  void new GLTFLoader().loadAsync('/assets/desert-adobe-house.glb').then(gltf => { adobeHousePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 desert adobe house model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/off-road-4x4-vehicle.glb').then(gltf => {
     const vehicle = gltf.scene;
