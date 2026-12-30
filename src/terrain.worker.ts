@@ -90,7 +90,7 @@ function fictionalElevation(x: number, z: number) {
   const southRidge = 155 * Math.exp(-Math.pow((z + 1260) / 400, 2));
   const farRidges = 52 * Math.exp(-Math.pow((z - 1740) / 370, 2)) + 44 * Math.exp(-Math.pow((z + 1850) / 450, 2));
   const ridgeVariation = 1 + 0.16 * Math.sin(x * 0.0042) + 0.08 * Math.sin(x * 0.009 + z * 0.003);
-  const riverChannel = 22 * Math.exp(-Math.pow(x / 46, 2));
+  const riverChannel = 28 * Math.exp(-Math.pow(x / 62, 2));
   const rockDetail = Math.sin(x * 0.013 + Math.sin(z * 0.004) * 2) * 1.1 + Math.sin(z * 0.019 + x * 0.007) * .7;
   return 50 + z * .018 + (northRidge + southRidge + farRidges) * ridgeVariation - riverChannel + rockDetail;
 }
