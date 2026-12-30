@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { PostProcessing } from 'three/webgpu';
+import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
+import { mrt, output, pass, uniform, velocity } from 'three/tsl';
 import './style.css';
 
 type TileMessage = { type: 'tile'; key: string; x: number; z: number; cols: number; rows: number; heights: ArrayBuffer; spacingX: number; spacingZ: number; originElevation: number };
@@ -111,7 +116,22 @@ function proceduralTexture(kind: 'albedo' | 'normal' | 'roughness') {
 const sandAlbedo = proceduralTexture('albedo');
 const sandNormal = proceduralTexture('normal');
 const sandRoughness = proceduralTexture('roughness');
-const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, roughness: 0.96, metalness: 0 });
+const sandAO = proceduralTexture('ao');
+const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.94, metalness: 0 });
+const realSandMaps = new THREE.TextureLoader();
+function applySandMap(file: string, assign: (texture: THREE.Texture) => void, color = false) {
+  realSandMaps.load('/assets/' + file, texture => {
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
+    if (color) texture.colorSpace = THREE.SRGBColorSpace;
+    assign(texture);
+    terrainMaterial.needsUpdate = true;
+  }, undefined, error => console.warn('CC0 sand map unavailable:', file, error));
+}
+applySandMap('sand_01_diff_1k.jpg', texture => { terrainMaterial.map = texture; }, true);
+applySandMap('sand_01_nor_gl_1k.jpg', texture => { terrainMaterial.normalMap = texture; });
+applySandMap('sand_01_rough_1k.jpg', texture => { terrainMaterial.roughnessMap = texture; });
+applySandMap('sand_01_ao_1k.jpg', texture => { terrainMaterial.aoMap = texture; });
 const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
 function duneDetail(x: number, z: number): number {
   const warp = Math.sin(x * 0.0018 + Math.sin(z * 0.0011) * 1.4) * 34;
@@ -180,6 +200,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setAttribute('uv2', new THREE.BufferAttribute(uvs.slice(), 2));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   const normals = geometry.getAttribute('normal');
@@ -302,6 +323,7 @@ function startEngineAudio() {
 
 const clock = new THREE.Clock();
 let renderer: THREE.WebGLRenderer | WebGPURenderer;
+let postProcessing: PostProcessing | undefined;
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const cameraGoal = new THREE.Vector3();
 const cameraLook = new THREE.Vector3();
@@ -330,8 +352,39 @@ async function run() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     mode.textContent = 'WEBGL2 FALLBACK';
   }
+  void new RGBELoader().loadAsync('/assets/rogland_overcast_2k.hdr').then(environment => {
+    environment.mapping = THREE.EquirectangularReflectionMapping;
+    scene.environment = environment;
+    scene.environmentIntensity = 0.65;
+  }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
+  void new GLTFLoader().loadAsync('/assets/off-road-4x4-vehicle.glb').then(gltf => {
+    const vehicle = gltf.scene;
+    const bounds = new THREE.Box3().setFromObject(vehicle);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    const scale = 3.65 / size.z;
+    vehicle.scale.setScalar(scale);
+    vehicle.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+    vehicle.rotation.y = Math.PI;
+    for (const child of [...body.children]) child.visible = false;
+    body.add(vehicle);
+    vehicle.traverse(object => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+        if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
+      }
+    });
+  }).catch(error => console.warn('CC0 off-road vehicle unavailable; retaining the local jeep blockout:', error));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(innerWidth, innerHeight);
+  if (renderer instanceof WebGPURenderer) {
+    const scenePass = pass(scene, camera);
+    scenePass.setMRT(mrt({ output, velocity }));
+    const blurAmount = uniform(0.18);
+    postProcessing = new PostProcessing(renderer);
+    postProcessing.outputNode = motionBlur(scenePass.getTextureNode(), scenePass.getTextureNode('velocity').mul(blurAmount));
+  }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
@@ -419,7 +472,7 @@ async function run() {
     if (Math.abs(jeep.position.x - lastCamera.x) > 80 || Math.abs(jeep.position.z - lastCamera.z) > 80) {
       worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z });
     }
-    renderer.render(scene, camera);
+    if (postProcessing) postProcessing.render(); else renderer.render(scene, camera);
   }
   camera.position.set(0, 4, 8);
   camera.lookAt(0, 1, -5);
