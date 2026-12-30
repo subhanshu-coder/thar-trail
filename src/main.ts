@@ -169,10 +169,10 @@ const jeep = new THREE.Group();
 scene.add(jeep);
 const body = new THREE.Group();
 jeep.add(body);
-const paint = new THREE.MeshStandardMaterial({ color: '#b97d3f', roughness: 0.68, metalness: 0.08 });
+const paint = new THREE.MeshStandardMaterial({ color: '#79745c', roughness: 0.82, metalness: 0.03 });
 const darkPaint = new THREE.MeshStandardMaterial({ color: '#252729', roughness: 0.72, metalness: 0.14 });
 const rubber = new THREE.MeshStandardMaterial({ color: '#171818', roughness: 0.96 });
-const glass = new THREE.MeshStandardMaterial({ color: '#9ab4bd', roughness: 0.18, metalness: 0.08, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+const glass = new THREE.MeshStandardMaterial({ color: '#8babb6', roughness: 0.13, metalness: 0.12, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
 const chrome = new THREE.MeshStandardMaterial({ color: '#a8a398', roughness: 0.26, metalness: 0.75 });
 const lamp = new THREE.MeshStandardMaterial({ color: '#fff0ca', emissive: '#eabf79', emissiveIntensity: 0.7, roughness: 0.28 });
 function box(parent: THREE.Object3D, name: string, size: [number, number, number], pos: [number, number, number], material: THREE.Material) {
@@ -186,6 +186,20 @@ box(body, 'flat hood', [1.83, 0.2, 1.25], [0, 1.42, -1.25], paint);
 box(body, 'front grille', [0.7, 0.42, 0.08], [0, 1.18, -1.76], darkPaint);
 box(body, 'front bumper', [2.15, 0.16, 0.2], [0, 0.77, -1.84], chrome);
 box(body, 'rear bumper', [2.05, 0.15, 0.18], [0, 0.76, 1.79], darkPaint);
+box(body, 'left side step', [0.12, 0.11, 1.7], [-1.03, 0.68, 0.02], chrome);
+box(body, 'right side step', [0.12, 0.11, 1.7], [1.03, 0.68, 0.02], chrome);
+box(body, 'left door skin', [0.07, 0.46, 1.25], [-0.96, 1.12, 0.02], paint);
+box(body, 'right door skin', [0.07, 0.46, 1.25], [0.96, 1.12, 0.02], paint);
+for (let i = 0; i < 7; i++) box(body, 'grille bar', [0.08, 0.035, 0.04], [-0.25 + i * .083, 1.18, -1.82], chrome);
+const archMaterial = new THREE.MeshStandardMaterial({ color: '#373832', roughness: .94 });
+for (const x of [-1.02, 1.02]) for (const z of [-1.15, 1.15]) {
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(.57, .075, 8, 24, Math.PI), archMaterial);
+  arch.rotation.y = Math.PI / 2; arch.position.set(x * .98, .54, z); arch.castShadow = true; body.add(arch);
+}
+for (const x of [-.72, .72]) {
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(.18, .2, .06), new THREE.MeshStandardMaterial({ color: '#8c3624', emissive: '#35130e' }));
+  tail.position.set(x, 1.27, 1.76); body.add(tail);
+}
 box(body, 'dashboard', [1.68, 0.18, 0.25], [0, 1.45, -0.2], darkPaint);
 box(body, 'windscreen', [1.72, 0.83, 0.035], [0, 1.91, -0.58], glass).rotation.x = -0.16;
 for (const x of [-0.88, 0.88]) {
