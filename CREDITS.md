@@ -15,11 +15,17 @@
 - [Desert Adobe House](https://mint.gg/free-3d-models/desert-adobe-house) — textured adobe house GLB; CC0 1.0.
 - [Indian Haveli Mansion](https://mint.gg/free-3d-models/indian-haveli-mansion) — sandstone haveli GLB; CC0 1.0.
 - [Stone Arch Bridge](https://tevy.dev/models/stone-arch-bridge) by tevy — three-arch granite road bridge, scaled to a 68 m crossing; CC0 1.0.
+- [Four-Lane City Road Section](https://tevy.dev/models/four-lane-city-road-12-m) by tevy — repeated 16 × 12 m worn-asphalt sections with lane markings and gutters; CC0 1.0.
+- [Granite Boulder](https://tevy.dev/models/granite-boulder) by tevy — LOD2 roadside boulder model, placed along river banks; CC0 1.0.
+- [Giant Saguaro Cactus](https://tevy.dev/models/saguaro-cactus-giant) by tevy — LOD2 cactus model placed sparsely on the open river bank; CC0 1.0.
+- [Red Sandstone Arch](https://tevy.dev/models/red-sandstone-arch) by tevy — LOD1 desert rock formation used on the mountain bank; CC0 1.0.
+- [Red Sandstone Mesa](https://tevy.dev/models/red-sandstone-mesa) by tevy — LOD1 mesa used on the mountain bank; CC0 1.0.
+- [Horse Chestnut](https://tevy.dev/models/horse-chestnut) by tevy — LOD2 roadside tree model; CC0 1.0.
 - [Cattail Shoreline Strip](https://tevy.dev/models/cattail-shoreline-strip) by tevy — CC0 1.0, scaled along riverbank corners.
 - [Cattail Clump](https://tevy.dev/models/cattail-clump) by tevy — CC0 1.0, placed as small riverbank clusters.
 - [Maratha Hill Fort](https://mint.gg/free-3d-models/maratha-hill-fort) — textured 3D hill fort; CC0 1.0.
 - [Red Fort](https://mint.gg/free-3d-models/red-fort) — textured sandstone fort gate GLB; CC0 1.0. Used as a fictional city landmark, not as a claim that this is the real Delhi monument.
 
-The playable city, mountain ridges, river channel, dam, waterfall, and main street are fictional original scene geometry. The homes, jeep, bridge, and plants are licensed models listed above.
+The playable city, one-sided mountain ridge, downstream river outlet, road signage, supports, and main street are fictional original scene geometry. The homes, jeep, bridge, and plants are licensed models listed above.
 
 - [Dune Field](https://dunefieldgame.com/) — visual reference for readable persistent tire tracks, sand roost, and flowing water presentation. No game models, textures, screenshots, or other assets are used from the reference.
