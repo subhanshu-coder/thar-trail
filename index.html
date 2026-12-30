@@ -1,13 +1,58 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171411"><title>Thar Trail · Jaisalmer</title><link rel="stylesheet" href="/src/style.css"></head><body>
-<main class="map-shell">
-  <iframe id="map" title="OpenStreetMap map of the Jaisalmer to Sam corridor" src="https://www.openstreetmap.org/export/embed.html?bbox=70.48%2C26.79%2C70.95%2C26.95&amp;layer=mapnik&amp;marker=26.912936%2C70.912508" loading="eager" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-  <header class="brand"><div class="eyebrow">Rajasthan · India</div><h1>THAR TRAIL</h1><p>Jaisalmer to Sam · open map exploration</p></header>
-  <aside class="panel"><div class="panel-label">REAL MAP · OSM</div><h2>Choose a landmark</h2><button class="place active" data-lat="26.912936" data-lon="70.912508"><span>01</span><b>Jaisalmer Fort</b><small>26.91294° N · 70.91251° E</small></button><button class="place" data-lat="26.87000" data-lon="70.78500"><span>02</span><b>Kuldhara ruins</b><small>26.87000° N · 70.78500° E</small></button><button class="place" data-lat="26.82972" data-lon="70.50694"><span>03</span><b>Sam</b><small>26.82972° N · 70.50694° E</small></button><div class="hint">Drag to pan · scroll to zoom<br>Click a landmark to move the pin</div><a class="open-map" id="openMap" target="_blank" rel="noopener">Open full map ↗</a></aside>
-  <footer><span>MAP DATA © OPENSTREETMAP CONTRIBUTORS · ODbL</span><span>MAP PREVIEW · TERRAIN DRIVING NOT IMPLEMENTED YET</span></footer>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171411">
+  <title>Thar Trail · Jaisalmer Drive</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<main class="game">
+  <div id="map" aria-label="OpenStreetMap map of Jaisalmer and the Sam corridor"></div>
+  <header class="brand"><div class="eyebrow">Rajasthan · India</div><h1>THAR TRAIL</h1><p>Jaisalmer · free drive prototype</p></header>
+  <section class="dash" aria-label="Vehicle dashboard"><div class="speed"><strong id="speed">0</strong><span>KM/H</span></div><div class="dash-data"><div>GEAR <b id="gear">P</b></div><div>HEADING <b id="heading">N</b></div></div><button id="follow" class="follow on" type="button" title="Toggle camera follow">FOLLOW: ON</button></section>
+  <aside class="panel"><div class="panel-label">REAL MAP · OPENSTREETMAP</div><h2>Drive to</h2>
+    <button class="place active" data-lat="26.912936" data-lon="70.912508"><span>01</span><b>Jaisalmer Fort</b><small>26.91294° N · 70.91251° E</small></button>
+    <button class="place" data-lat="26.87000" data-lon="70.78500"><span>02</span><b>Kuldhara ruins</b><small>26.87000° N · 70.78500° E</small></button>
+    <button class="place" data-lat="26.82972" data-lon="70.50694"><span>03</span><b>Sam</b><small>26.82972° N · 70.50694° E</small></button>
+    <div class="hint"><span class="key">W / ↑</span> throttle &nbsp; <span class="key">S / ↓</span> brake / reverse<br><span class="key">A D / ← →</span> steer &nbsp; <span class="key">SPACE</span> handbrake<br><span class="key">R</span> reset at Fort &nbsp; <span class="key">F</span> follow camera</div>
+    <button id="reset" class="reset" type="button">↺ Reset at Jaisalmer Fort</button>
+  </aside>
+  <div class="touch" aria-label="Touch driving controls"><button data-control="left">◀</button><button data-control="reverse">−</button><button data-control="throttle">+</button><button data-control="right">▶</button></div>
+  <div class="notice">MAP-BASED DRIVE · flat arcade movement · terrain and suspension physics are not implemented yet</div>
+  <footer><span>MAP DATA © OPENSTREETMAP CONTRIBUTORS · ODbL</span><a id="openMap" target="_blank" rel="noopener">VIEW LOCATION ↗</a></footer>
 </main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
-const map=document.querySelector('#map'), buttons=[...document.querySelectorAll('.place')], link=document.querySelector('#openMap');
-function select(button){buttons.forEach(b=>b.classList.toggle('active',b===button));const lat=button.dataset.lat,lon=button.dataset.lon;map.src=`https://www.openstreetmap.org/export/embed.html?bbox=70.48%2C26.79%2C70.95%2C26.95&layer=mapnik&marker=${lat}%2C${lon}`;link.href=`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=12/${lat}/${lon}`}
-buttons.forEach(b=>b.addEventListener('click',()=>select(b)));select(buttons[0]);
-</script></body></html>
+(() => {
+  const fort={lat:26.912936,lon:70.912508}, map=L.map('map',{zoomControl:false,preferCanvas:true}).setView([fort.lat,fort.lon],15);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map);
+  L.control.zoom({position:'bottomleft'}).addTo(map);
+  const carIcon=L.divIcon({className:'car-marker',html:'<div id="car-body" class="car-body"><svg viewBox="0 0 48 72" aria-label="Your 4x4"><path class="car-shadow" d="M24 2 39 14 44 26 46 58 38 68 10 68 2 58 4 26 9 14Z"/><path class="car-glass" d="M13 17 17 11 31 11 35 17 38 28 10 28Z"/><path class="car-glass rear" d="m10 48 28 0-4 12-20 0Z"/><path class="car-line" d="M7 36h34M8 43h32"/><circle cx="8" cy="25" r="3"/><circle cx="40" cy="25" r="3"/><circle cx="8" cy="57" r="3"/><circle cx="40" cy="57" r="3"/></svg></div>',iconSize:[44,64],iconAnchor:[22,32]});
+  let pos={lat:fort.lat,lon:fort.lon},angle=0,velocity=0,follow=true,last=performance.now();
+  const car=L.marker([pos.lat,pos.lon],{icon:carIcon,keyboard:false,zIndexOffset:1000}).addTo(map);
+  const speedEl=document.querySelector('#speed'),gearEl=document.querySelector('#gear'),headEl=document.querySelector('#heading'),followBtn=document.querySelector('#follow'),openMap=document.querySelector('#openMap');
+  const keys=new Set(),touch=new Set();
+  function headingName(a){return ['N','NE','E','SE','S','SW','W','NW'][Math.round(((a%360+360)%360)/45)%8]}
+  function updateLink(){openMap.href=`https://www.openstreetmap.org/?mlat=${pos.lat.toFixed(6)}&mlon=${pos.lon.toFixed(6)}#map=16/${pos.lat.toFixed(6)}/${pos.lon.toFixed(6)}`}
+  function reset(lat=fort.lat,lon=fort.lon){pos={lat,lon};angle=0;velocity=0;car.setLatLng([pos.lat,pos.lon]);map.setView([pos.lat,pos.lon],Math.max(map.getZoom(),15));updateLink()}
+  function control(code){return keys.has(code)||touch.has(code)}
+  function frame(now){const dt=Math.min((now-last)/1000,.05);last=now;
+    const throttle=control('KeyW')||control('ArrowUp')||touch.has('throttle'),reverse=control('KeyS')||control('ArrowDown')||touch.has('reverse'),left=control('KeyA')||control('ArrowLeft')||touch.has('left'),right=control('KeyD')||control('ArrowRight')||touch.has('right'),hand=control('Space');
+    if(throttle)velocity=Math.min(velocity+7*dt,25);else if(reverse)velocity=Math.max(velocity-(velocity>0?12:4)*dt,-7);else velocity*=Math.exp(-(hand?5:1.25)*dt);
+    const steer=(right?1:0)-(left?1:0);if(steer)angle=(angle+steer*(25+Math.min(Math.abs(velocity)*2.3,48))*dt*(velocity<-.4?-1:1)+360)%360;
+    const meters=velocity*dt,rad=angle*Math.PI/180;pos.lat+=(Math.cos(rad)*meters)/111320;pos.lon+=(Math.sin(rad)*meters)/(111320*Math.cos(pos.lat*Math.PI/180));
+    pos.lat=Math.max(26.72,Math.min(27.00,pos.lat));pos.lon=Math.max(70.42,Math.min(71.02,pos.lon));car.setLatLng([pos.lat,pos.lon]);
+    const body=document.querySelector('#car-body');if(body)body.style.transform=`rotate(${angle}deg)`;
+    speedEl.textContent=String(Math.round(Math.abs(velocity)*3.6));gearEl.textContent=velocity>.2?'D':velocity<-.2?'R':'P';headEl.textContent=headingName(angle);if(follow)map.panTo([pos.lat,pos.lon],{animate:false});updateLink();requestAnimationFrame(frame)
+  }
+  document.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();keys.add(e.code);if(e.code==='KeyR')reset();if(e.code==='KeyF'){follow=!follow;followBtn.classList.toggle('on',follow);followBtn.textContent=`FOLLOW: ${follow?'ON':'OFF'}`}});
+  document.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>{keys.clear();touch.clear()});
+  document.querySelectorAll('.place').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.place').forEach(b=>b.classList.toggle('active',b===button));reset(Number(button.dataset.lat),Number(button.dataset.lon));}));
+  document.querySelector('#reset').addEventListener('click',()=>reset());followBtn.addEventListener('click',()=>{follow=!follow;followBtn.classList.toggle('on',follow);followBtn.textContent=`FOLLOW: ${follow?'ON':'OFF'}`;if(follow)map.panTo([pos.lat,pos.lon])});
+  document.querySelectorAll('.touch button').forEach(button=>{const id=button.dataset.control;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);touch.add(id)});['pointerup','pointercancel','lostpointercapture'].forEach(type=>button.addEventListener(type,()=>touch.delete(id)))});
+  updateLink();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
