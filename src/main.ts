@@ -54,21 +54,21 @@ function showFatalError(error: unknown) {
 window.addEventListener('error', event => showFatalError(event.error || event.message));
 window.addEventListener('unhandledrejection', event => showFatalError(event.reason));
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#93b9d0');
-scene.fog = new THREE.FogExp2('#afc1c9', 0.000003);
+scene.background = new THREE.Color('#9e5b49');
+scene.fog = new THREE.FogExp2('#a9604c', 0.00011);
 const sky = new Sky();
 sky.scale.setScalar(120000);
-sky.material.uniforms.turbidity.value = 3.2;
-sky.material.uniforms.rayleigh.value = 2.8;
-sky.material.uniforms.mieCoefficient.value = 0.0012;
-sky.material.uniforms.mieDirectionalG.value = 0.82;
+sky.material.uniforms.turbidity.value = 7.2;
+sky.material.uniforms.rayleigh.value = 0.72;
+sky.material.uniforms.mieCoefficient.value = 0.012;
+sky.material.uniforms.mieDirectionalG.value = 0.86;
 const sunVector = new THREE.Vector3();
 sunVector.setFromSphericalCoords(1, THREE.MathUtils.degToRad(48), THREE.MathUtils.degToRad(210));
 sky.material.uniforms.sunPosition.value.copy(sunVector);
 scene.add(sky);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.5, 35000);
-scene.add(new THREE.HemisphereLight(0xffe5c5, 0x695343, 0.9));
-const sun = new THREE.DirectionalLight(0xffebce, 2.25);
+scene.add(new THREE.HemisphereLight(0xffc1a0, 0x3c211e, 0.94));
+const sun = new THREE.DirectionalLight(0xffb18d, 2.05);
 sun.position.copy(sunVector.clone().multiplyScalar(5000));
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -90,7 +90,7 @@ for (let layer = 0; layer < 42; layer++) {
   if (layer < 14) {
     gradient.addColorStop(0, 'rgba(127,143,154,.22)'); gradient.addColorStop(.72, 'rgba(152,165,173,.11)'); gradient.addColorStop(1, 'rgba(170,180,186,0)');
   } else {
-    gradient.addColorStop(0, 'rgba(255,255,250,.82)'); gradient.addColorStop(.58, 'rgba(246,247,245,.68)'); gradient.addColorStop(1, 'rgba(240,242,243,0)');
+    gradient.addColorStop(0, 'rgba(220,150,119,.38)'); gradient.addColorStop(.58, 'rgba(194,119,94,.24)'); gradient.addColorStop(1, 'rgba(161,92,78,0)');
   }
   cloudCtx.fillStyle = gradient; cloudCtx.fillRect(-radius, -radius, radius * 2, radius * 2); cloudCtx.restore();
 }
@@ -151,7 +151,7 @@ const sandAlbedo = proceduralTexture('albedo');
 const sandNormal = proceduralTexture('normal');
 const sandRoughness = proceduralTexture('roughness');
 const sandAO = proceduralTexture('ao');
-const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.94, metalness: 0 });
+const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#e8a17d', vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.94, metalness: 0 });
 const realSandMaps = new THREE.TextureLoader();
 function applySandMap(file: string, assign: (texture: THREE.Texture) => void, color = false) {
   realSandMaps.load('/assets/' + file, texture => {
@@ -510,7 +510,13 @@ function placeRiverCattails() {
       if (riverPlantKeys.has(key)) continue;
       const ground = terrainHeight(x, z);
       if (ground === undefined) continue;
-      const useStrip = cattailStripPrototype && (Math.abs(z) % 72 === 0 || !cattailClumpPrototype);
+      const jitter = stableRiverNoise(z, side, 81), plantZ = z + (jitter - .5) * 13;
+      const offset = 1.8 + stableRiverNoise(z, side, 82) * 25;
+      const x = center + side * (halfWidth + offset), key = Math.round(x / 3) + ':' + Math.round(plantZ / 3);
+      if (riverPlantKeys.has(key)) continue;
+      const ground = terrainHeight(x, plantZ);
+      if (ground === undefined) continue;
+      const useStrip = cattailStripPrototype && (jitter > .86 || !cattailClumpPrototype);
       const prototype = useStrip ? cattailStripPrototype : cattailClumpPrototype;
       if (!prototype) continue;
       const plant = prototype.clone(true);
@@ -518,7 +524,7 @@ function placeRiverCattails() {
       const desiredHeight = useStrip ? 2.3 : 1.8, scale = desiredHeight / Math.max(.1, size.y);
       plant.scale.setScalar(scale);
       plant.rotation.y = useStrip ? Math.PI / 2 + (side < 0 ? Math.PI : 0) : (z * .17 + side) % (Math.PI * 2);
-      plant.position.set(x, ground - bounds.min.y * scale, z);
+      plant.position.set(x, ground - bounds.min.y * scale, plantZ);
       plant.traverse(node => { if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true; } });
       scene.add(plant); riverPlantKeys.add(key);
     }
@@ -589,9 +595,9 @@ function placeRiverEdgeDetails() {
         riverRockInstances!.setColorAt(riverRockCount, tint);
         riverRockCount++; riverDetailKeys.add(key);
       }
-      for (let i = 0; i < 4; i++) {
-        const noise = stableRiverNoise(z, side, i + 23), along = (noise - .5) * 16;
-        const offset = side < 0 ? 2.4 + noise * 11 : 2.2 + noise * 20;
+      for (let i = 0; i < 5; i++) {
+        const noise = stableRiverNoise(z, side, i + 23), along = (noise - .5) * 27;
+        const offset = side < 0 ? 2 + noise * 24 : 2 + noise * 42;
         const x = center + side * (halfWidth + offset), rz = z + along;
         const key = 'grass:' + side + ':' + Math.round(rz / 5) + ':' + i;
         if (riverDetailKeys.has(key)) continue;
@@ -931,10 +937,10 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     const rock = THREE.MathUtils.clamp((slope - .04) * 2.6 + Math.max(0, heights[k] / 430) * .24, 0, .9);
     const wet = Math.exp(-Math.pow(wx / 95, 2)) * (Math.abs(wz) < 900 ? .22 : 0);
     const grain = Math.sin(wx * .11 + wz * .035) * .018;
-    const sandR = .53 + grain, sandG = .43 + grain * .7, sandB = .34 + grain * .45;
-    const rockR = .34 + grain, rockG = .37 + grain, rockB = .38 + grain;
+    const sandR = .76 + grain, sandG = .39 + grain * .7, sandB = .24 + grain * .45;
+    const rockR = .49 + grain, rockG = .27 + grain * .8, rockB = .20 + grain * .6;
     let r = THREE.MathUtils.lerp(sandR, rockR, rock), g = THREE.MathUtils.lerp(sandG, rockG, rock), b = THREE.MathUtils.lerp(sandB, rockB, rock);
-    r = THREE.MathUtils.lerp(r, .31, wet); g = THREE.MathUtils.lerp(g, .39, wet); b = THREE.MathUtils.lerp(b, .32, wet);
+    r = THREE.MathUtils.lerp(r, .40, wet); g = THREE.MathUtils.lerp(g, .23, wet); b = THREE.MathUtils.lerp(b, .17, wet);
     colors[k * 3] = r; colors[k * 3 + 1] = g; colors[k * 3 + 2] = b;
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -1002,7 +1008,7 @@ for (const x of [-0.88, 0.88]) {
 box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
 box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
 const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; baseY: number; travel: number; travelVelocity: number }[] = [];
-const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; baseY: number; index: number; radius: number; spin: number }[] = [];
+const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; baseY: number; index: number; radius: number; spin: number; scaleY: number }[] = [];
 const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
 let riverFlowTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
@@ -1135,7 +1141,7 @@ function activateVehicle(id: VehicleId) {
       pivotPositions.set(code, point.clone());
       const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
       const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
-      animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0 });
+      animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
     }
     const steer = name.match(/steer[_\s-]*(fl|fr)/i);
     if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
@@ -1148,6 +1154,7 @@ function activateVehicle(id: VehicleId) {
     wheels[index].pivot.position.set(point.x, point.y, point.z);
     wheels[index].travel = 0; wheels[index].travelVelocity = 0;
   });
+  if (animatedModelWheels.length) vehicleWheelRadius = animatedModelWheels.reduce((sum, wheel) => sum + wheel.radius, 0) / animatedModelWheels.length;
   vehicleSelect.value = id;
   if (animatedModelWheels.length !== 4) {
     vehicleLoadState.textContent = 'RIG CHECK ' + animatedModelWheels.length + '/4';
@@ -1284,7 +1291,7 @@ async function run() {
   void new RGBELoader().loadAsync('/assets/rogland_overcast_2k.hdr').then(environment => {
     environment.mapping = THREE.EquirectangularReflectionMapping;
     scene.environment = environment;
-    scene.environmentIntensity = 0.65;
+    scene.environmentIntensity = 0.38;
   }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
   void gltfLoader.loadAsync('/assets/cattail-shoreline-strip.glb').then(gltf => { cattailStripPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 shoreline plants unavailable:', error));
   void gltfLoader.loadAsync('/assets/cattail-clump.glb').then(gltf => { cattailClumpPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 cattail clumps unavailable:', error));
@@ -1406,21 +1413,24 @@ async function run() {
     const right = (groundHeights[1] + groundHeights[3]) * 0.5;
     const front = (groundHeights[0] + groundHeights[1]) * 0.5;
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
-    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp((right - left) * 0.18 + steering * Math.min(0.12, Math.abs(velocity) * 0.004) + impactKick, -0.42, 0.42), 7, dt);
-    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp((front - rear) * 0.16, -0.2, 0.2) + throttle * -0.025 - impactKick * .5, 7, dt);
+    const hillRoll = Math.atan2(right - left, 1.68);
+    const hillPitch = Math.atan2(front - rear, 2.32);
+    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.12, Math.abs(velocity) * 0.004) + impactKick, -0.52, 0.52), 9, dt);
+    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.38, 0.38) + throttle * -0.025 - impactKick * .5, 9, dt);
     const suspensionSteps = Math.max(1, Math.min(5, Math.ceil(dt * 120)));
     const suspensionStep = dt / suspensionSteps;
     for (let step = 0; step < suspensionSteps; step++) wheels.forEach((wheel, i) => {
-      const targetTravel = (groundHeights[i] - ground) * 0.82;
-      const springAcceleration = (targetTravel - wheel.travel) * 48 - wheel.travelVelocity * 11;
+      const terrainPlaneOffset = wheel.x * Math.sin(body.rotation.z) - wheel.z * Math.sin(body.rotation.x);
+      const targetTravel = THREE.MathUtils.clamp((groundHeights[i] - ground - terrainPlaneOffset) * .92, -.38, .46);
+      const springAcceleration = (targetTravel - wheel.travel) * 76 - wheel.travelVelocity * 17;
       wheel.travelVelocity += springAcceleration * suspensionStep;
-      wheel.travel += wheel.travelVelocity * suspensionStep;
-      wheel.pivot.position.y = 0.54 + wheel.travel;
+      wheel.travel = THREE.MathUtils.clamp(wheel.travel + wheel.travelVelocity * suspensionStep, -.4, .48);
+      wheel.pivot.position.y = wheel.baseY + wheel.travel;
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
       wheel.spin.rotation.x -= velocity * suspensionStep / 0.49;
       wheel.pivot.position.y = wheel.baseY + wheel.travel;
     });
-    for (const wheel of animatedModelWheels) { wheel.spin -= velocity * dt / wheel.radius; wheel.object.rotation.x = wheel.baseRotation + wheel.spin; }
+    for (const wheel of animatedModelWheels) { wheel.spin -= velocity * dt / wheel.radius; wheel.object.rotation.x = wheel.baseRotation + wheel.spin; const suspensionWheel = wheels[wheel.index]; if (suspensionWheel) wheel.object.position.y = wheel.baseY + suspensionWheel.travel / wheel.scaleY; }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
     if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * 1.05 % 1);
     let safeChassisY = -Infinity;
@@ -1431,7 +1441,7 @@ async function run() {
       safeChassisY = Math.max(safeChassisY, groundHeights[i] + contactRadius + .025 - wheelCenterOffset);
     });
     if (!Number.isFinite(safeChassisY)) safeChassisY = ground;
-    jeep.position.y = THREE.MathUtils.damp(jeep.position.y, safeChassisY, 28, dt);
+    jeep.position.y = THREE.MathUtils.damp(jeep.position.y, safeChassisY, 42, dt);
     if (Math.abs(velocity) > 2) {
       wheels.forEach(wheel => {
         const p = wheelWorldPosition(wheel), previous = wheel.pivot.userData.lastRutPosition as THREE.Vector2 | undefined;
