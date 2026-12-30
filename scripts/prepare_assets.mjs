@@ -1,8 +1,15 @@
-import { mkdir, writeFile, stat } from 'node:fs/promises';
+import { mkdir, writeFile, stat, copyFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const outDir = path.resolve('public/assets');
 await mkdir(outDir, { recursive: true });
+const basisDir = path.resolve('node_modules/three/examples/jsm/libs/basis');
+const basisOutDir = path.join(outDir, 'basis');
+await mkdir(basisOutDir, { recursive: true });
+for (const file of ['basis_transcoder.js', 'basis_transcoder.wasm']) {
+  await copyFile(path.join(basisDir, file), path.join(basisOutDir, file));
+}
+console.log('Prepared KTX2 Basis texture decoders');
 
 const files = [
   {
