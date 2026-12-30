@@ -498,7 +498,7 @@ function riverSurfaceAt(x: number, z: number) {
 function riverSurfaceYAt(x: number, z: number) { return riverSurfaceAt(x, z); }
 function placeRiverCattails() {
   if (!cattailStripPrototype && !cattailClumpPrototype) return;
-  for (let z = -460; z <= 460; z += 18) {
+  for (let z = -940; z <= 820; z += 18) {
     if (Math.abs(z) < 8) continue;
     const center = riverCenterAt(z), halfWidth = riverHalfWidthAt(z);
     for (const side of [-1, 1]) {
@@ -519,6 +519,93 @@ function placeRiverCattails() {
       scene.add(plant); riverPlantKeys.add(key);
     }
   }
+}
+let riverRockInstances: THREE.InstancedMesh | undefined;
+let riverGrassInstances: THREE.InstancedMesh | undefined;
+let riverRockCount = 0, riverGrassCount = 0;
+const riverDetailKeys = new Set<string>();
+function stableRiverNoise(a: number, b: number, c: number) {
+  const value = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
+  return value - Math.floor(value);
+}
+function createRiverGrassGeometry() {
+  const vertices: number[] = [];
+  for (let i = 0; i < 9; i++) {
+    const angle = i * 2.399963, radius = .055 + (i % 3) * .025;
+    const height = .62 + (i % 4) * .15, width = .035 + (i % 2) * .012;
+    const bx = Math.cos(angle) * radius, bz = Math.sin(angle) * radius;
+    const sx = -Math.sin(angle) * width, sz = Math.cos(angle) * width;
+    vertices.push(bx - sx, 0, bz - sz, bx + sx, 0, bz + sz, bx + Math.cos(angle) * .12, height, bz + Math.sin(angle) * .12);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+function ensureRiverEdgeInstances() {
+  if (!riverRockInstances) {
+    const geometry = new THREE.IcosahedronGeometry(1, 1), pos = geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const irregularity = .88 + .12 * Math.sin(i * 7.31 + x * 4.7 + z * 2.2);
+      pos.setXYZ(i, x * irregularity, y * (.78 + .13 * Math.sin(i * 3.17 + z * 8)), z * irregularity);
+    }
+    geometry.computeVertexNormals();
+    riverRockInstances = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .97, metalness: 0 }), 700);
+    riverRockInstances.count = 0; riverRockInstances.frustumCulled = false; scene.add(riverRockInstances);
+  }
+  if (!riverGrassInstances) {
+    riverGrassInstances = new THREE.InstancedMesh(createRiverGrassGeometry(), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, side: THREE.DoubleSide }), 1800);
+    riverGrassInstances.count = 0; riverGrassInstances.frustumCulled = false; scene.add(riverGrassInstances);
+  }
+}
+function placeRiverEdgeDetails() {
+  ensureRiverEdgeInstances();
+  const transform = new THREE.Object3D();
+  for (let z = -940; z <= 820; z += 20) {
+    if (Math.abs(z) < 54) continue;
+    const center = riverCenterAt(z), halfWidth = riverHalfWidthAt(z);
+    for (const side of [-1, 1]) {
+      const rockSlots = side < 0 ? 2 : 3;
+      for (let i = 0; i < rockSlots; i++) {
+        const noise = stableRiverNoise(z, side, i), along = (noise - .5) * 13;
+        const offset = side < 0 ? 4 + noise * 19 : 7 + noise * 48;
+        const x = center + side * (halfWidth + offset), rz = z + along;
+        const key = 'rock:' + side + ':' + Math.round(rz / 7) + ':' + i;
+        if (riverDetailKeys.has(key)) continue;
+        const ground = terrainHeight(x, rz);
+        if (ground === undefined || riverRockCount >= 700) continue;
+        const size = .52 + stableRiverNoise(z, side, i + 11) * 1.25;
+        transform.position.set(x, ground + size * .32, rz);
+        transform.rotation.set((noise - .5) * .24, noise * Math.PI * 2, (noise - .5) * .2);
+        transform.scale.set(size * (.8 + noise * .34), size * (.38 + noise * .3), size * (.72 + noise * .5));
+        transform.updateMatrix();
+        riverRockInstances!.setMatrixAt(riverRockCount, transform.matrix);
+        const tint = new THREE.Color().setHSL(.095 + noise * .025, .24 + noise * .12, .39 + noise * .16);
+        riverRockInstances!.setColorAt(riverRockCount, tint);
+        riverRockCount++; riverDetailKeys.add(key);
+      }
+      for (let i = 0; i < 4; i++) {
+        const noise = stableRiverNoise(z, side, i + 23), along = (noise - .5) * 16;
+        const offset = side < 0 ? 2.4 + noise * 11 : 2.2 + noise * 20;
+        const x = center + side * (halfWidth + offset), rz = z + along;
+        const key = 'grass:' + side + ':' + Math.round(rz / 5) + ':' + i;
+        if (riverDetailKeys.has(key)) continue;
+        const ground = terrainHeight(x, rz);
+        if (ground === undefined || riverGrassCount >= 1800) continue;
+        const scale = .8 + stableRiverNoise(z, side, i + 37) * .9;
+        transform.position.set(x, ground - .015, rz);
+        transform.rotation.set(0, noise * Math.PI * 2, 0);
+        transform.scale.set(scale, scale * (.8 + noise * .5), scale);
+        transform.updateMatrix();
+        riverGrassInstances!.setMatrixAt(riverGrassCount, transform.matrix);
+        riverGrassInstances!.setColorAt(riverGrassCount, new THREE.Color().setHSL(.19 + noise * .035, .32 + noise * .19, .29 + noise * .15));
+        riverGrassCount++; riverDetailKeys.add(key);
+      }
+    }
+  }
+  riverRockInstances!.count = riverRockCount; riverRockInstances!.instanceMatrix.needsUpdate = true; riverRockInstances!.computeBoundingSphere();
+  riverGrassInstances!.count = riverGrassCount; riverGrassInstances!.instanceMatrix.needsUpdate = true; riverGrassInstances!.computeBoundingSphere();
 }
 function createRiverFlowTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512;
@@ -663,6 +750,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
   placeRiverCattails();
+  placeRiverEdgeDetails();
   if (terrainHeight(jeep.position.x, jeep.position.z) !== undefined) { terrainReady = true; status.textContent = 'MOUNTAIN CITY READY · DRIVE'; customWorldReady = true; }
   updateRoadElevations(); placeMappedTrees(); buildCustomSettlement();
   const subdivisions = 1;
