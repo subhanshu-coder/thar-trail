@@ -267,6 +267,24 @@ for (const z of [-1.15, 1.15]) for (const x of [-1.02, 1.02]) {
   wheels.push({ pivot, tire, front: z < 0, x, z, travel: 0 });
 }
 
+const dustCanvas = document.createElement('canvas'); dustCanvas.width = dustCanvas.height = 64;
+const dustCtx = dustCanvas.getContext('2d')!;
+const dustFade = dustCtx.createRadialGradient(32, 32, 2, 32, 32, 31);
+dustFade.addColorStop(0, 'rgba(255,255,255,.85)'); dustFade.addColorStop(.35, 'rgba(255,255,255,.42)'); dustFade.addColorStop(1, 'rgba(255,255,255,0)');
+dustCtx.fillStyle = dustFade; dustCtx.fillRect(0, 0, 64, 64);
+const dustTexture = new THREE.CanvasTexture(dustCanvas);
+const dustMaterial = new THREE.PointsMaterial({ map: dustTexture, transparent: true, opacity: .58, depthWrite: false, size: 2.1, sizeAttenuation: true, vertexColors: true });
+const dustCount = 420;
+const dustPositions = new Float32Array(dustCount * 3);
+const dustColors = new Float32Array(dustCount * 3);
+const dustAge = new Float32Array(dustCount).fill(-1);
+const dustVelocity: THREE.Vector3[] = Array.from({ length: dustCount }, () => new THREE.Vector3());
+for (let i = 0; i < dustCount; i++) { dustPositions[i * 3 + 1] = -10000; dustColors.set([0.72, 0.52, 0.31], i * 3); }
+const dustGeometry = new THREE.BufferGeometry();
+dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3).setUsage(THREE.DynamicDrawUsage));
+dustGeometry.setAttribute('color', new THREE.BufferAttribute(dustColors, 3).setUsage(THREE.DynamicDrawUsage));
+const dust = new THREE.Points(dustGeometry, dustMaterial); dust.frustumCulled = false; scene.add(dust);
+let nextDustParticle = 0;
 let yaw = 1.46, velocity = 0, steering = 0, cameraStyle: 'chase' | 'hood' = 'chase';
 const keys = new Set<string>();
 let audioContext: AudioContext | undefined, engineOsc: OscillatorNode | undefined, engineWhine: OscillatorNode | undefined, engineGain: GainNode | undefined;
@@ -353,6 +371,25 @@ async function run() {
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
       wheel.tire.rotation.x -= velocity * dt / 0.48;
     });
+    if (Math.abs(velocity) > 3 && Math.abs(throttle) > 0) {
+      for (let n = 0; n < 3; n++) {
+        const i = nextDustParticle++ % dustCount, rear = wheels[(n % 2) + 2], p = wheelWorldPosition(rear);
+        dustAge[i] = 0.02 + Math.random() * 0.12;
+        dustPositions[i * 3] = p.x; dustPositions[i * 3 + 1] = jeep.position.y + 0.35; dustPositions[i * 3 + 2] = p.z;
+        dustVelocity[i].set(-Math.sin(yaw) * -velocity * 0.12 + (Math.random() - 0.5) * 2.2, 0.55 + Math.random() * 1.1, -Math.cos(yaw) * -velocity * 0.12 + (Math.random() - 0.5) * 2.2);
+      }
+    }
+    for (let i = 0; i < dustCount; i++) {
+      if (dustAge[i] < 0) continue;
+      dustAge[i] += dt;
+      if (dustAge[i] > 1.6) { dustAge[i] = -1; dustPositions[i * 3 + 1] = -10000; continue; }
+      const fade = 1 - dustAge[i] / 1.6, v = dustVelocity[i];
+      dustPositions[i * 3] += v.x * dt; dustPositions[i * 3 + 1] += v.y * dt; dustPositions[i * 3 + 2] += v.z * dt;
+      v.y -= 0.22 * dt;
+      dustColors[i * 3] = 0.72 * fade; dustColors[i * 3 + 1] = 0.52 * fade; dustColors[i * 3 + 2] = 0.31 * fade;
+    }
+    (dustGeometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    (dustGeometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
 
     const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     cameraLook.copy(jeep.position).add(new THREE.Vector3(0, cameraStyle === 'chase' ? 1.2 : 1.85, 0));
