@@ -12,14 +12,14 @@ Open the [live Render build](https://thar-trail-phase1.onrender.com/).
 - **1 / 2 / 3 / 4** chase, hood, side, overhead cameras; **C** cycle views
 - **R** reset
 
-Click the game canvas before driving so it receives keyboard input. Click the corner map to enlarge it; use + / − to zoom.
+Choose a vehicle from the DRIVE VEHICLE menu or press V to cycle models. Click the game canvas before driving so it receives keyboard input. Click the corner map to enlarge it; use + / − to zoom.
 
 ## Current implementation
 
 - Fictional mountain and valley terrain is generated in a Web Worker and streamed in seamless tiles around the jeep. No Jaisalmer, Rajasthan, Copernicus or OSM map data is used for the shipped world.
 - The straight main street, dam, river and waterfall use original 3D scene geometry; a CC0 stone arch bridge model sits at the crossing.
-- Thirty or more larger 3D house instances are arranged in rows beside the main street, using three licensed house models scaled by target building height. Smaller acacias and date palms are placed around the city. The playable off-road vehicle is a CC0 open-frame buggy; its four named wheel pivots and front steering pivots are animated in place, so its own tyres stay attached to the chassis.
-- The CC0 open-frame buggy's four named wheel pivots spin continuously from vehicle speed and its front steering pivots follow input; the same setup includes suspension travel, 120 Hz vehicle updates, cameras, HUD, map, impacts, persistent ruts, dust, and synthesized engine tone.
+- Thirty or more larger 3D house instances are arranged in rows beside the main street, using three licensed house models scaled to 7.5–10 m building heights for a more proportional streetscape. Smaller acacias and date palms are placed around the city. Three licensed CC0 GLB vehicles are selectable from the driving HUD: an off-road 4×4, dune buggy, and crew-cab pickup. Each model's own wheel and steering pivots animate; there are no overlay tyres.
+- The selected vehicle's named wheel pivots spin continuously from vehicle speed and its front steering pivots follow input; the same setup includes suspension travel, 120 Hz vehicle updates, cameras, HUD, map, impacts, persistent ruts, dust, and synthesized engine tone.
 - CC0 Poly Haven sand maps and Rogland Overcast HDRI. WebGPU motion blur and god rays are optional; WebGL2 remains the default.
 
 ## Still missing
