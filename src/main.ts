@@ -161,6 +161,7 @@ const roadCells = new Map<string, number[]>();
 const roadCellSize = 80;
 const roadCellKey = (x: number, z: number) => Math.floor(x / roadCellSize) + ':' + Math.floor(z / roadCellSize);
 const osmRoadMeshes: { mesh: THREE.Mesh; points: [number, number][]; width: number }[] = [];
+const osmBuildings: { mesh: THREE.Mesh; x: number; z: number }[] = [];
 function hardRoad(surface: string, highway: string) {
   if (/asphalt|concrete|paved|paving_stones|cobblestone|metal|wood/.test(surface)) return true;
   if (/sand|dirt|earth|mud|ground|unpaved|compacted|gravel/.test(surface)) return false;
@@ -182,6 +183,7 @@ function softGroundAt(x: number, z: number) {
   return true;
 }
 function updateRoadElevations() {
+  for (const building of osmBuildings) { const y = terrainHeight(building.x, building.z); if (y !== undefined) building.mesh.position.y = y; }
   for (const roadMesh of osmRoadMeshes) {
     const pos = roadMesh.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < roadMesh.points.length; i++) {
@@ -204,7 +206,7 @@ function loadOsmMap() {
       const center = f.points.reduce((a: [number, number], p: [number, number]) => [a[0] + p[0] / f.points.length, a[1] + p[1] / f.points.length], [0, 0]);
       const y = terrainHeight(center[0], center[1]);
       const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#b39a73', roughness: .96 }));
-      mesh.position.y = y ?? 0; mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+      mesh.position.y = y ?? 0; mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); osmBuildings.push({ mesh, x: center[0], z: center[1] });
     }
     for (const f of map.features || []) if (f.type === 'road' && Array.isArray(f.points) && f.points.length > 1) {
       const road: OSMRoad = { points: f.points, width: Number(f.width) || 4, surface: String(f.surface || ''), highway: String(f.highway || '') };
@@ -228,7 +230,8 @@ function loadOsmMap() {
       const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
       osmRoadMeshes.push({ mesh, points: road.points, width: road.width });
     }
-    status.textContent = (map.features || []).length ? 'COPERNICUS TERRAIN · OPENSTREETMAP ROADS' : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
+    const roadCount = (map.features || []).filter(f => f.type === 'road').length;
+    status.textContent = roadCount ? `COPERNICUS · ${roadCount} OSM ROADS` : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
     status.classList.add('ready');
     updateRoadElevations();
     console.info('OSM map loaded:', map.source, (map.features || []).length, 'features');
