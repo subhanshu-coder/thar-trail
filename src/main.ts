@@ -563,14 +563,17 @@ function buildCityInfrastructure() {
     const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road);
     riverFlowTexture = createRiverFlowTexture();
     const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [];
-    const waterSections: [number, number, number][] = [[820, 22.5, 120], [9.5, -1000, 152]];
-    for (const [startZ, endZ, waterRows] of waterSections) {
-      const baseVertex = waterPositions.length / 3;
-      for (let i = 0; i <= waterRows; i++) {
-        const z = startZ + (endZ - startZ) * i / waterRows, center = riverCenterAt(z), halfWidth = riverHalfWidthAt(z);
-        const leftX = center - halfWidth, rightX = center + halfWidth;
-        waterPositions.push(leftX, riverSurfaceYAt(leftX, z), z, rightX, riverSurfaceYAt(rightX, z), z); waterUvs.push(0, i / waterRows, 2.6, i / waterRows);
-        if (i) { const k = baseVertex + i * 2; waterIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+    const waterRows = 500, waterColumns = 12, startZ = 820, endZ = -1000;
+    for (let row = 0; row <= waterRows; row++) {
+      const z = startZ + (endZ - startZ) * row / waterRows, center = riverCenterAt(z), halfWidth = riverHalfWidthAt(z);
+      for (let column = 0; column <= waterColumns; column++) {
+        const across = column / waterColumns, x = center - halfWidth + across * 2 * halfWidth;
+        waterPositions.push(x, riverSurfaceYAt(x, z), z);
+        waterUvs.push(across * 2.6, row / waterRows * 14);
+        if (row < waterRows && column < waterColumns) {
+          const a = row * (waterColumns + 1) + column, b = a + waterColumns + 1;
+          waterIndices.push(a, b, a + 1, b, b + 1, a + 1);
+        }
       }
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
