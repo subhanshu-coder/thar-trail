@@ -23,7 +23,7 @@ root.innerHTML = `<canvas id="view"></canvas>
       <option value="pickup-truck">PICKUP TRUCK</option>
     </select><small id="vehicleLoadState">LOADING MODELS</small>
   </label></div>
-  <div class="hud bottom"><div class="location">RIVER BRIDGE · MAIN STREET<div>CUSTOM CITY · MOUNTAIN VALLEY</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>1</b> chase &nbsp; <b>2</b> hood &nbsp; <b>3</b> side &nbsp; <b>4</b> overhead &nbsp; <b>C</b> cycle &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>
+  <div class="hud bottom"><div class="location">RIVER BRIDGE · MAIN STREET<div>CUSTOM CITY · MOUNTAIN VALLEY</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>1</b> chase &nbsp; <b>2</b> hood &nbsp; <b>3</b> side &nbsp; <b>4</b> overhead &nbsp; <b>C</b> cycle &nbsp; <b>V</b> vehicle &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>
   <button id="mapToggle" class="map-toggle" type="button" aria-label="Expand local driving map"><canvas id="miniMap" width="440" height="280"></canvas><span>CITY MAP · CLICK TO EXPAND</span></button>
   <div id="mapOverlay" class="map-overlay" hidden><section class="map-panel"><header><b>CUSTOM CITY ROAD MAP</b><div><button id="mapZoomOut" type="button">−</button><button id="mapZoomIn" type="button">+</button><button id="mapClose" type="button">CLOSE</button></div></header><canvas id="largeMap" width="1000" height="700"></canvas><small>Main Street · centered on jeep · heading shown in gold</small></section></div>`;
 
