@@ -698,7 +698,9 @@ const vehicleSpecs: VehicleSpec[] = [
   { id: 'armoured-scrap-truck', label: 'ARMOURED SCRAP TRUCK', file: 'armoured-scrap-truck.glb', length: 6.65, acceleration: 2.8, maxSpeed: 22, reverseSpeed: 4.5, steering: .62 },
   { id: 'military-utility-vehicle', label: 'MILITARY UTILITY 4×4', file: 'military-utility-vehicle.glb', length: 5.42, acceleration: 3.5, maxSpeed: 26, reverseSpeed: 5, steering: .8 }
 ];
-const vehicleModelAssets = new Map<VehicleId, THREE.Object3D>();
+type VehicleModelAsset = { prototype: THREE.Object3D; size: THREE.Vector3; center: THREE.Vector3; minY: number; wheelNames: string[]; steerNames: string[] };
+const vehicleModelAssets = new Map<VehicleId, VehicleModelAsset>();
+let loadedVehicleCount = 0;
 let requestedVehicleId: VehicleId = 'offroad-4x4';
 let currentVehicleNode: THREE.Object3D | undefined;
 let activeVehicleSpec = vehicleSpecs[0];
@@ -724,28 +726,20 @@ const blockoutParts = [...body.children];
 function activateVehicle(id: VehicleId) {
   requestedVehicleId = id;
   const spec = vehicleSpecs.find(item => item.id === id)!;
-  const prototype = vehicleModelAssets.get(id);
-  if (!prototype) {
+  const asset = vehicleModelAssets.get(id);
+  if (!asset) {
     vehicleSelect.value = id;
     vehicleLoadState.textContent = 'LOADING';
     return false;
   }
+  const { prototype, size, center, minY } = asset;
   const model = prototype.clone(true);
-  const box = new THREE.Box3().setFromObject(model);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
   const horizontalLength = Math.max(size.x, size.z);
   const scale = spec.length / Math.max(.1, horizontalLength);
   model.scale.setScalar(scale);
-  model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+  model.position.set(-center.x * scale, -minY * scale, -center.z * scale);
   model.rotation.y = Math.PI;
   model.updateMatrixWorld(true);
-  model.traverse(object => {
-    if (object instanceof THREE.Mesh) {
-      object.castShadow = true; object.receiveShadow = true;
-      if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
-    }
-  });
   if (currentVehicleNode) body.remove(currentVehicleNode);
   blockoutParts.forEach(part => { part.visible = false; });
   body.add(model);
