@@ -11,11 +11,6 @@ const files = [
     signature: Buffer.from('#?RADIANCE')
   },
   {
-    name: 'green-off-road-4x4.glb',
-    url: 'https://mint.gg/free-3d-models/download/green-off-road-4x4.glb',
-    signature: Buffer.from('glTF')
-  },
-  {
     name: 'dune-buggy-rigged.glb',
     url: 'https://tevy.dev/models/dune-buggy/v1/lod0.glb',
     signature: Buffer.from('glTF')
