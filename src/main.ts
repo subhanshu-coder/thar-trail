@@ -832,9 +832,9 @@ async function run() {
     animatedModelWheels.length = 0; animatedModelSteering.length = 0;
     vehicle.traverse(object => {
       const name = object.name.toLowerCase();
-      const wheel = name.match(/wheel[_\\s-]*(fl|fr|rl|rr)/i);
+      const wheel = name.match(/wheel[_\s-]*(fl|fr|rl|rr)/i);
       if (wheel) animatedModelWheels.push({ object, baseRotation: object.rotation.x, front: wheel[1].toLowerCase().startsWith('f'), radius: .49 });
-      const steer = name.match(/steer[_\\s-]*(fl|fr)/i);
+      const steer = name.match(/steer[_\s-]*(fl|fr)/i);
       if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
     });
     for (const child of [...body.children]) child.visible = false;
