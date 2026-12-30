@@ -43,7 +43,7 @@ window.addEventListener('error', event => showFatalError(event.error || event.me
 window.addEventListener('unhandledrejection', event => showFatalError(event.reason));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#93b9d0');
-scene.fog = new THREE.FogExp2('#becbd0', 0.000006);
+scene.fog = new THREE.FogExp2('#afc1c9', 0.000003);
 const sky = new Sky();
 sky.scale.setScalar(120000);
 sky.material.uniforms.turbidity.value = 3.2;
@@ -90,7 +90,7 @@ for (let i = 0; i < 34; i++) {
   const angle = i * 2.399963;
   const radius = 850 + (i % 7) * 390;
   const cloud = new THREE.Sprite(cloudMaterial);
-  cloud.position.set(0, 1350 + (i % 5) * 220, 0);
+  cloud.position.set(0, 2600 + (i % 5) * 280, 0);
   cloud.scale.set(750 + (i % 4) * 210, 260 + (i % 3) * 90, 1);
   scene.add(cloud);
   clouds.push(cloud);
@@ -767,6 +767,12 @@ async function run() {
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
       wheel.spin.rotation.x -= velocity * suspensionStep / 0.48;
     });
+    let safeChassisY = jeep.position.y;
+    wheels.forEach((wheel, i) => {
+      const wheelOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y - .48;
+      safeChassisY = Math.max(safeChassisY, groundHeights[i] - wheelOffset + .035);
+    });
+    jeep.position.y = safeChassisY;
     if (Math.abs(velocity) > 2) {
       wheels.forEach(wheel => {
         const p = wheelWorldPosition(wheel), previous = wheel.pivot.userData.lastRutPosition as THREE.Vector2 | undefined;
