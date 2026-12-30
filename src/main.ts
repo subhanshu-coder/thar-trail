@@ -448,9 +448,11 @@ function terrainHeight(x: number, z: number): number | undefined {
     if (gx < 0 || gz < 0 || gx > tile.cols - 1 || gz > tile.rows - 1) continue;
     const x0 = Math.min(tile.cols - 2, Math.floor(gx)), z0 = Math.min(tile.rows - 2, Math.floor(gz));
     const fx = gx - x0, fz = gz - z0;
-    const a = tile.samples[z0 * tile.cols + x0], b = tile.samples[z0 * tile.cols + x0 + 1];
-    const c = tile.samples[(z0 + 1) * tile.cols + x0], d = tile.samples[(z0 + 1) * tile.cols + x0 + 1];
-    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(c, d, fx), fz) - tile.originElevation + duneDetail(x, z) - rutDepthAt(x, z);
+    const a = tile.samples[z0 * tile.cols + x0] - tile.originElevation + duneDetail(tile.x + x0 * tile.spacingX, tile.z + z0 * tile.spacingZ);
+    const b = tile.samples[z0 * tile.cols + x0 + 1] - tile.originElevation + duneDetail(tile.x + (x0 + 1) * tile.spacingX, tile.z + z0 * tile.spacingZ);
+    const c = tile.samples[(z0 + 1) * tile.cols + x0] - tile.originElevation + duneDetail(tile.x + x0 * tile.spacingX, tile.z + (z0 + 1) * tile.spacingZ);
+    const d = tile.samples[(z0 + 1) * tile.cols + x0 + 1] - tile.originElevation + duneDetail(tile.x + (x0 + 1) * tile.spacingX, tile.z + (z0 + 1) * tile.spacingZ);
+    return fx + fz <= 1 ? a * (1 - fx - fz) + b * fx + c * fz : b * (1 - fz) + c * (1 - fx) + d * (fx + fz - 1);
   }
   return undefined;
 }
