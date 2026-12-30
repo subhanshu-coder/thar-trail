@@ -733,7 +733,7 @@ function buildCityInfrastructure() {
           const lateral = THREE.MathUtils.clamp((Math.abs(x) - 3.9) / (fillWidth - 3.9), 0, 1), roadBlend = 1 - lateral * lateral * (3 - 2 * lateral);
           const target = THREE.MathUtils.lerp(ground - .035, roadY - .17, roadBlend * rampBlend);
           const y = Math.max(ground - .035, target) + Math.sin(x * .19 + z * .071) * .012;
-          fillPositions.push(x, y, z); fillUvs.push(x / 16, z / 16);
+          fillPositions.push(x, y, z); fillUvs.push(x / 4, z / 4);
           const grain = (Math.sin(x * .19 + z * .071) + Math.sin(z * .13 - x * .024)) * .012;
           fillColors.push(1, 1, 1);
           if (i < fillStations && j < fillAcross) {
@@ -1058,7 +1058,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     positions[k * 3] = wx;
     positions[k * 3 + 1] = THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(d0, e, fx), fz) - data.originElevation + surfaceDetail(wx, wz);
     positions[k * 3 + 2] = wz;
-    uvs[k * 2] = wx / 16; uvs[k * 2 + 1] = wz / 16;
+    uvs[k * 2] = wx / 4; uvs[k * 2 + 1] = wz / 4;
   }
   const indices = new Uint32Array((cols - 1) * (rows - 1) * 6);
   let at = 0;
