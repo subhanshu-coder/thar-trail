@@ -2,5 +2,5 @@ services:
   - type: web
     name: thar-trail
     runtime: static
-    buildCommand: echo "Publishing the static map preview"
+    buildCommand: echo "Publishing the Thar Trail driving preview"
     staticPublishPath: .
