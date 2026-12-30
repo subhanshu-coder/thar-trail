@@ -187,7 +187,11 @@ type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; m
 const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
-let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined; let cattailStripPrototype: THREE.Object3D | undefined, cattailClumpPrototype: THREE.Object3D | undefined;
+let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined;
+let expressRoadPrototype: THREE.Object3D | undefined, graniteBoulderPrototype: THREE.Object3D | undefined, saguaroPrototype: THREE.Object3D | undefined, redSandstoneArchPrototype: THREE.Object3D | undefined, redSandstoneMesaPrototype: THREE.Object3D | undefined, horseChestnutPrototype: THREE.Object3D | undefined;
+let cityRoadFallback: THREE.Mesh | undefined, expressRoadTilesBuilt = false, bridgeSupportsBuilt = false, roadFurnitureBuilt = false;
+const linkedLandscapeKeys = new Set<string>();
+let cattailStripPrototype: THREE.Object3D | undefined, cattailClumpPrototype: THREE.Object3D | undefined;
 const riverPlantKeys = new Set<string>(); let customSettlementBuilt = false, settlementPalmsPlaced = false, settlementAcaciasPlaced = false, cityInfrastructureBuilt = false, cityBridgeBuilt = false, fortsPlaced = false, bridgeDeckY = 0; const settlementSites: { x: number; z: number; angle: number }[] = [];
 let customWorldReady = false;
 function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
@@ -637,7 +641,7 @@ function createRiverFlowTexture() {
 }
 function addCityMainRoad() {
   if (worldRoads.length) return;
-  const points: [number, number][] = [[-1100, 0], [1100, 0]], width = 7.2;
+  const points: [number, number][] = [[-1100, 0], [1100, 0]], width = 12;
   worldRoads.push({ points, width, surface: 'asphalt', highway: 'primary', minX: -1100, maxX: 1100, minZ: -8, maxZ: 8 });
   for (const x of [-1100, 1100]) { const key = roadCellKey(x, 0); roadCells.set(key, [0]); }
   customWorldReady = true;
@@ -653,15 +657,15 @@ function buildCityInfrastructure() {
     for (let i = 0; i <= roadSegments; i++) {
       const x = -220 + i, groundAtRoad = terrainHeight(x, 0) ?? bridgeBase;
       const roadY = bridgeSurfaceHeight(x, 0) ?? groundAtRoad + .24;
-      roadPositions.set([x, roadY + .08, -4.6, x, roadY + .08, 4.6], i * 6);
+      roadPositions.set([x, roadY + .08, -6, x, roadY + .08, 6], i * 6);
       if (i) { const k = i * 2; roadIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
     }
     const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.BufferAttribute(roadPositions, 3)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
-    const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road);
+    const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road); cityRoadFallback = road;
     // Build continuous sand shoulders beneath both road-to-bridge approaches.
     // The middle stays just below the asphalt while the outer edge blends into sampled terrain.
     const fillPositions: number[] = [], fillUvs: number[] = [], fillColors: number[] = [], fillIndices: number[] = [];
-    const fillStations = 112, fillAcross = 20, fillWidth = 13.5;
+    const fillStations = 112, fillAcross = 24, fillWidth = 17.5;
     for (const sign of [-1, 1]) {
       const baseVertex = fillPositions.length / 3;
       for (let i = 0; i <= fillStations; i++) {
@@ -672,7 +676,7 @@ function buildCityInfrastructure() {
         for (let j = 0; j <= fillAcross; j++) {
           const z = -fillWidth + 2 * fillWidth * j / fillAcross;
           const ground = terrainHeight(x, z) ?? terrainHeight(x, 0) ?? bridgeBase;
-          const lateral = THREE.MathUtils.clamp((Math.abs(z) - 4.3) / (fillWidth - 4.3), 0, 1);
+          const lateral = THREE.MathUtils.clamp((Math.abs(z) - 5.8) / (fillWidth - 5.8), 0, 1);
           const roadBlend = 1 - lateral * lateral * (3 - 2 * lateral);
           const target = THREE.MathUtils.lerp(ground - .035, roadY - .17, roadBlend * rampBlend);
           const y = Math.max(ground - .035, target) + Math.sin(x * .071 + z * .19) * .012;
@@ -714,7 +718,7 @@ function buildCityInfrastructure() {
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
     riverSurfaceGeometry = waterGeometry;
-    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#7eaeb4', map: riverFlowTexture, roughness: .13, metalness: .08, transparent: true, opacity: .96, side: THREE.DoubleSide, clearcoat: .9, clearcoatRoughness: .08 })); water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
+    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, roughness: .17, metalness: .04, transparent: true, opacity: .74, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 })); water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
     // Natural stream follows the terrain surface; no dam or airborne waterfall plane.
     cityInfrastructureBuilt = true;
   }
@@ -725,6 +729,143 @@ function buildCityInfrastructure() {
     const model = bridgePrototype.clone(true); model.scale.setScalar(scale); model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
     oriented.add(model); root.add(oriented); scene.add(root); cityBridgeBuilt = true;
+  }
+  buildBridgeGroundSupports();
+  buildExpressRoadSections();
+  buildHighwayFurniture();
+  placeLinkedLandscapeModels();
+}
+
+function markLinkedModel(model: THREE.Object3D) {
+  model.traverse(node => { if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true; } });
+}
+function buildBridgeGroundSupports() {
+  if (!cityInfrastructureBuilt || bridgeSupportsBuilt || bridgeDeckY <= 0) return;
+  const material = new THREE.MeshStandardMaterial({ color: '#756b5e', roughness: .96, metalness: 0 });
+  const footingMaterial = new THREE.MeshStandardMaterial({ color: '#625a50', roughness: .98, metalness: 0 });
+  const pierGeometry = new THREE.BoxGeometry(2.6, 1, 2.8);
+  const capGeometry = new THREE.BoxGeometry(3.3, .7, 14.8);
+  for (const side of [-1, 1]) {
+    let minGround = Infinity;
+    for (const z of [-5.1, 5.1]) minGround = Math.min(minGround, terrainHeight(side * 33.5, z) ?? terrainHeight(side * 33.5, 0) ?? bridgeDeckY - 2);
+    const cap = new THREE.Mesh(capGeometry, footingMaterial);
+    cap.position.set(side * 33.5, bridgeDeckY - .38, 0); cap.castShadow = true; cap.receiveShadow = true; scene.add(cap);
+    for (const z of [-5.1, 5.1]) {
+      const ground = terrainHeight(side * 33.5, z) ?? minGround;
+      const height = Math.max(.8, bridgeDeckY - ground - .72);
+      const pier = new THREE.Mesh(pierGeometry, material);
+      pier.scale.y = height; pier.position.set(side * 33.5, ground + height * .5, z);
+      pier.castShadow = true; pier.receiveShadow = true; scene.add(pier);
+    }
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(5.5, .45, 17), material);
+    apron.position.set(side * 36.25, bridgeDeckY - .23, 0); apron.castShadow = true; apron.receiveShadow = true; scene.add(apron);
+  }
+  bridgeSupportsBuilt = true;
+}
+function buildExpressRoadSections() {
+  if (!cityInfrastructureBuilt || !expressRoadPrototype || expressRoadTilesBuilt) return;
+  const bounds = new THREE.Box3().setFromObject(expressRoadPrototype);
+  const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+  const sx = 16 / Math.max(.01, size.x), sz = 12 / Math.max(.01, size.z);
+  for (let x = -216; x <= 216; x += 16) {
+    const y0 = bridgeSurfaceHeight(x, 0) ?? terrainHeight(x, 0) ?? bridgeDeckY;
+    const left = bridgeSurfaceHeight(x - 1, 0) ?? y0, right = bridgeSurfaceHeight(x + 1, 0) ?? y0;
+    const tile = new THREE.Group();
+    tile.position.set(x, y0 + .085, 0);
+    tile.rotation.z = Math.atan2(right - left, 2);
+    const model = expressRoadPrototype.clone(true);
+    model.scale.set(sx, 1, sz);
+    model.position.set(-center.x * sx, -bounds.min.y, -center.z * sz);
+    markLinkedModel(model); tile.add(model); scene.add(tile);
+  }
+  if (cityRoadFallback) { scene.remove(cityRoadFallback); cityRoadFallback.geometry.dispose(); cityRoadFallback = undefined; }
+  expressRoadTilesBuilt = true;
+}
+function buildHighwayFurniture() {
+  if (!cityInfrastructureBuilt || roadFurnitureBuilt) return;
+  const poleGeometry = new THREE.CylinderGeometry(.09, .16, 6.5, 8);
+  const poleMaterial = new THREE.MeshStandardMaterial({ color: '#77736a', roughness: .85, metalness: .3 });
+  const armGeometry = new THREE.BoxGeometry(1.45, .12, .12);
+  const armMaterial = new THREE.MeshStandardMaterial({ color: '#77736a', roughness: .85, metalness: .25 });
+  const lampGeometry = new THREE.BoxGeometry(.72, .16, .42);
+  const lampMaterial = new THREE.MeshStandardMaterial({ color: '#f8e6b6', emissive: '#d8ac65', emissiveIntensity: .7, roughness: .55 });
+  const poleBatch = new THREE.InstancedMesh(poleGeometry, poleMaterial, 24), armBatch = new THREE.InstancedMesh(armGeometry, armMaterial, 24), lampBatch = new THREE.InstancedMesh(lampGeometry, lampMaterial, 24);
+  const helper = new THREE.Object3D(); let count = 0;
+  for (let x = -900; x <= 900; x += 180) for (const side of [-1, 1]) {
+    const z = side * 8.4, ground = terrainHeight(x, z);
+    if (ground === undefined || count >= 24) continue;
+    helper.position.set(x, ground + 3.25, z); helper.rotation.set(0, 0, 0); helper.scale.set(1, 1, 1); helper.updateMatrix(); poleBatch.setMatrixAt(count, helper.matrix);
+    helper.position.set(x, ground + 6.22, side * 7.75); helper.rotation.set(0, side * Math.PI / 2, 0); helper.updateMatrix(); armBatch.setMatrixAt(count, helper.matrix);
+    helper.position.set(x, ground + 6.36, side * 7.05); helper.rotation.set(0, 0, 0); helper.updateMatrix(); lampBatch.setMatrixAt(count, helper.matrix);
+    count++;
+  }
+  poleBatch.count = armBatch.count = lampBatch.count = count;
+  poleBatch.instanceMatrix.needsUpdate = armBatch.instanceMatrix.needsUpdate = lampBatch.instanceMatrix.needsUpdate = true;
+  scene.add(poleBatch, armBatch, lampBatch);
+  const signTexture = (() => {
+    const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256;
+    const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#17372e'; ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = '#e8dfbd'; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 496, 240);
+    ctx.fillStyle = '#fff4d2'; ctx.textAlign = 'center'; ctx.font = 'bold 40px sans-serif'; ctx.fillText('RIVER CROSSING', 256, 94);
+    ctx.font = 'bold 32px sans-serif'; ctx.fillText('SLOW · KEEP LEFT', 256, 158);
+    ctx.font = '22px sans-serif'; ctx.fillText('THAR TRAIL EXPRESSWAY', 256, 207);
+    const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; return map;
+  })();
+  for (const x of [-270, 270]) for (const side of [-1, 1]) {
+    const group = new THREE.Group(), z = side * 11.5, ground = terrainHeight(x, z);
+    if (ground === undefined) continue;
+    const postMaterial = new THREE.MeshStandardMaterial({ color: '#5d5549', roughness: .9 });
+    const post = new THREE.Mesh(new THREE.BoxGeometry(.28, 5.4, .28), postMaterial);
+    post.position.set(x, ground + 2.7, z); group.add(post);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(9, 3.6, .18), new THREE.MeshStandardMaterial({ map: signTexture, roughness: .8, side: THREE.DoubleSide }));
+    board.position.set(x, ground + 6.2, z); group.add(board);
+    group.traverse(node => { if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true; } });
+    scene.add(group);
+  }
+  for (const x of [-155, 155]) {
+    const ground = terrainHeight(x, 7.6); if (ground === undefined) continue;
+    const signal = new THREE.Group(), housing = new THREE.Mesh(new THREE.BoxGeometry(.62, 1.8, .48), new THREE.MeshStandardMaterial({ color: '#242726', roughness: .72 }));
+    housing.position.set(x, ground + 4.7, 7.6); signal.add(housing);
+    for (let i = 0; i < 3; i++) {
+      const color = [0xc64032, 0xe6b548, 0x67a66c][i], bulb = new THREE.Mesh(new THREE.SphereGeometry(.19, 10, 8), new THREE.MeshBasicMaterial({ color }));
+      bulb.position.set(x, ground + 5.25 - i * .52, 7.34); signal.add(bulb);
+    }
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(.11, .15, 4.0, 8), poleMaterial); mast.position.set(x, ground + 2, 7.6); signal.add(mast);
+    scene.add(signal);
+  }
+  roadFurnitureBuilt = true;
+}
+function placeLinkedModel(prototype: THREE.Object3D, key: string, x: number, z: number, scale: number, rotationY = 0) {
+  if (linkedLandscapeKeys.has(key)) return;
+  const ground = terrainHeight(x, z); if (ground === undefined) return;
+  const bounds = new THREE.Box3().setFromObject(prototype), center = bounds.getCenter(new THREE.Vector3());
+  const model = prototype.clone(true); model.scale.setScalar(scale); model.rotation.y = rotationY;
+  const horizontalCenter = new THREE.Vector3(center.x * scale, 0, center.z * scale).applyEuler(model.rotation);
+  model.position.set(x - horizontalCenter.x, ground - bounds.min.y * scale, z - horizontalCenter.z);
+  markLinkedModel(model); scene.add(model); linkedLandscapeKeys.add(key);
+}
+function placeLinkedLandscapeModels() {
+  if (!terrainReady) return;
+  if (graniteBoulderPrototype) for (let z = -860; z <= 800; z += 78) {
+    if (Math.abs(z) < 80) continue;
+    const center = riverCenterAt(z), half = riverHalfWidthAt(z);
+    for (const side of [-1, 1]) {
+      const noise = stableRiverNoise(z, side, 57), x = center + side * (half + 6 + noise * 15);
+      placeLinkedModel(graniteBoulderPrototype, 'granite:' + side + ':' + z, x, z + (noise - .5) * 10, .75 + noise * .55, noise * Math.PI * 2);
+    }
+  }
+  if (saguaroPrototype) for (let z = -760; z <= 760; z += 190) {
+    if (Math.abs(z) < 120) continue;
+    const x = riverCenterAt(z) + riverHalfWidthAt(z) + 44 + stableRiverNoise(z, 1, 19) * 24;
+    placeLinkedModel(saguaroPrototype, 'saguaro:' + z, x, z, .72 + stableRiverNoise(z, 1, 29) * .18, .3 * z);
+  }
+  if (redSandstoneArchPrototype) placeLinkedModel(redSandstoneArchPrototype, 'sandstone-arch', -610, 250, .94, Math.PI / 2);
+  if (redSandstoneMesaPrototype) {
+    placeLinkedModel(redSandstoneMesaPrototype, 'sandstone-mesa-north', -510, 470, 1, -.18);
+    placeLinkedModel(redSandstoneMesaPrototype, 'sandstone-mesa-south', -520, -440, .88, .14);
+  }
+  if (horseChestnutPrototype) for (const x of [-830, -560, -290, 290, 560, 830]) for (const side of [-1, 1]) {
+    placeLinkedModel(horseChestnutPrototype, 'horse-chestnut:' + x + ':' + side, x, side * 15.5, .42 + (Math.abs(x) % 200) / 1200, (x + side * 113) * .01);
   }
 }
 worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
@@ -1155,6 +1296,12 @@ async function run() {
   void gltfLoader.loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
   void gltfLoader.loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
   void gltfLoader.loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
+  void gltfLoader.loadAsync('https://tevy.dev/models/four-lane-city-road-12-m/v1/lod0.glb').then(gltf => { expressRoadPrototype = gltf.scene; buildExpressRoadSections(); }).catch(error => console.warn('CC0 express road GLB unavailable; retaining the 12 m generated road fallback:', error));
+  void gltfLoader.loadAsync('https://tevy.dev/models/granite-boulder/v1/lod2.glb').then(gltf => { graniteBoulderPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 granite boulder GLB unavailable; retaining procedural river rocks:', error));
+  void gltfLoader.loadAsync('https://tevy.dev/models/saguaro-cactus-giant/v1/lod2.glb').then(gltf => { saguaroPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 saguaro GLB unavailable; no cactus fallback is placed:', error));
+  void gltfLoader.loadAsync('https://tevy.dev/models/red-sandstone-arch/v1/lod1.glb').then(gltf => { redSandstoneArchPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 sandstone arch GLB unavailable; no arch fallback is placed:', error));
+  void gltfLoader.loadAsync('https://tevy.dev/models/red-sandstone-mesa/v1/lod1.glb').then(gltf => { redSandstoneMesaPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 sandstone mesa GLB unavailable; no mesa fallback is placed:', error));
+  void gltfLoader.loadAsync('https://tevy.dev/models/horse-chestnut/v1/lod2.glb').then(gltf => { horseChestnutPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 horse chestnut GLB unavailable; existing desert trees remain:', error));
   blockoutParts.forEach(part => { part.visible = false; });
   vehicleLoadState.textContent = 'LOADING REAL 4×4';
   vehicleSpecs.forEach(spec => {
