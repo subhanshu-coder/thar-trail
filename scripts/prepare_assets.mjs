@@ -21,6 +21,16 @@ const files = [
     signature: Buffer.from('glTF')
   },
   {
+    name: 'armoured-scrap-truck.glb',
+    url: 'https://tevy.dev/models/armoured-scrap-truck/v1/lod0.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
+    name: 'military-utility-vehicle.glb',
+    url: 'https://tevy.dev/models/military-utility-vehicle/v1/lod0.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
     name: 'dune-buggy-rigged.glb',
     url: 'https://tevy.dev/models/dune-buggy/v1/lod0.glb',
     signature: Buffer.from('glTF')
@@ -46,8 +56,8 @@ const files = [
     signature: Buffer.from('glTF')
   },
   {
-    name: 'stone-arch-bridge.glb',
-    url: 'https://mint.gg/free-3d-models/download/stone-arch-bridge.glb',
+    name: 'steel-truss-bridge.glb',
+    url: 'https://tevy.dev/models/steel-truss-bridge/v1/lod0.glb',
     signature: Buffer.from('glTF')
   },
   {
