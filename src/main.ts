@@ -44,20 +44,30 @@ sun.shadow.bias = -0.0002;
 scene.add(sun);
 
 
-const cloudMaterial = new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 1, metalness: 0 });
-const clouds: THREE.Group[] = [];
-for (let i = 0; i < 6; i++) {
-  const cloud = new THREE.Group();
-  cloud.position.set(-5200 - i * 6500, 760 + (i % 2) * 190, -900 + (i % 3) * 1200);
-  const material = cloudMaterial.clone();
-  material.color.set(i % 3 === 0 ? '#e1e4e5' : '#f2f0e9');
-  for (let j = 0; j < 10; j++) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), material);
-    const size = 260 + ((i * 53 + j * 37) % 170);
-    puff.scale.set(size * (1.25 + (j % 3) * .16), size * (.46 + (j % 2) * .07), size * (.72 + (j % 4) * .07));
-    puff.position.set((j - 4.5) * 285, (j % 3) * 34, (j % 2) * 48);
-    cloud.add(puff);
+
+const cloudCanvas = document.createElement('canvas'); cloudCanvas.width = 1024; cloudCanvas.height = 512;
+const cloudCtx = cloudCanvas.getContext('2d')!;
+let cloudSeed = 41827;
+const cloudRandom = () => { cloudSeed = (cloudSeed * 1664525 + 1013904223) >>> 0; return cloudSeed / 4294967296; };
+for (let layer = 0; layer < 42; layer++) {
+  const x = 115 + cloudRandom() * 800, y = 175 + cloudRandom() * 190;
+  const radius = 65 + cloudRandom() * 110;
+  cloudCtx.save(); cloudCtx.translate(x, y); cloudCtx.scale(1.25, .72);
+  const gradient = cloudCtx.createRadialGradient(0, 0, radius * .06, 0, 0, radius);
+  if (layer < 14) {
+    gradient.addColorStop(0, 'rgba(127,143,154,.22)'); gradient.addColorStop(.72, 'rgba(152,165,173,.11)'); gradient.addColorStop(1, 'rgba(170,180,186,0)');
+  } else {
+    gradient.addColorStop(0, 'rgba(255,255,250,.82)'); gradient.addColorStop(.58, 'rgba(246,247,245,.68)'); gradient.addColorStop(1, 'rgba(240,242,243,0)');
   }
+  cloudCtx.fillStyle = gradient; cloudCtx.fillRect(-radius, -radius, radius * 2, radius * 2); cloudCtx.restore();
+}
+const cloudTexture = new THREE.CanvasTexture(cloudCanvas); cloudTexture.colorSpace = THREE.SRGBColorSpace;
+const cloudMaterial = new THREE.SpriteMaterial({ map: cloudTexture, transparent: true, opacity: .92, depthWrite: false, fog: false });
+const clouds: THREE.Sprite[] = [];
+for (let i = 0; i < 5; i++) {
+  const cloud = new THREE.Sprite(cloudMaterial);
+  cloud.position.set(-4800 - i * 8500, 820 + (i % 2) * 220, -1700 + (i % 3) * 1500);
+  cloud.scale.set(4300, 1500, 1);
   scene.add(cloud); clouds.push(cloud);
 }
 
