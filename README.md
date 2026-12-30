@@ -28,7 +28,7 @@ Click the game canvas before driving so it receives keyboard input. Click the co
 ## Still missing
 
 - Rapier, physics on a Web Worker, complete suspension/contact simulation, tyre slip, surface-dependent grip and rolling resistance, damage, winch, pressure controls, and digging/stuck behaviour.
-- OSM coverage varies and does not guarantee every road, building, or tree. The realistic CC0 acacia model appears only at mapped OSM tree nodes and tree rows; it is not a species-verified khejri model. Animal models and detailed Jaisalmer Fort/Kuldhara landmark meshes are still missing. Mapped roads are terrain-following but are not flattened into the DEM.
+- OSM coverage varies and does not guarantee every road, building, or tree. The realistic CC0 acacia model appears only at mapped OSM tree nodes and tree rows; it is not a species-verified khejri model. Nearby small mapped buildings use a CC0 Indian-house model, not scans of specific Jaisalmer houses. Animal models and detailed photogrammetric Jaisalmer Fort/Kuldhara meshes are still missing. Mapped roads are terrain-following but are not flattened into the DEM.
 - Full sand deformation beyond shallow persistent ruts; wind/weather-dependent particle simulation and layered audio.
 - Cascaded shadows, screen-space AO, heat haze, bloom, a color-grading LUT, and performance presets.
 - Five vehicle handling variants and a garage, landmarks, vegetation, wildlife, checkpoint/rally and dune-climb modes, minimap, gamepad, pause/settings, and optimization.
