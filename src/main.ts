@@ -167,7 +167,7 @@ const roadCells = new Map<string, number[]>();
 const roadCellSize = 80;
 const roadCellKey = (x: number, z: number) => Math.floor(x / roadCellSize) + ':' + Math.floor(z / roadCellSize);
 const osmRoadMeshes: { mesh: THREE.Mesh; points: [number, number][]; width: number }[] = [];
-const osmBuildings: { mesh: THREE.Mesh; x: number; z: number }[] = [];
+const osmBuildings: { mesh: THREE.Group; x: number; z: number }[] = [];
 function hardRoad(surface: string, highway: string) {
   if (/asphalt|concrete|paved|paving_stones|cobblestone|metal|wood/.test(surface)) return true;
   if (/sand|dirt|earth|mud|ground|unpaved|compacted|gravel/.test(surface)) return false;
@@ -245,7 +245,8 @@ function loadOsmMap() {
       const roof = new THREE.MeshStandardMaterial({ color: tones[(hash + 2) % tones.length], roughness: .98 });
       const mesh = new THREE.Mesh(geometry, [wall, roof]);
       const y = terrainHeight(center[0], center[1]);
-      mesh.position.y = y ?? 0; mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); osmBuildings.push({ mesh, x: center[0], z: center[1] });
+      const buildingGroup = new THREE.Group(); buildingGroup.position.y = y ?? 0; scene.add(buildingGroup);
+      mesh.position.y = 0; mesh.castShadow = true; mesh.receiveShadow = true; buildingGroup.add(mesh); osmBuildings.push({ mesh: buildingGroup, x: center[0], z: center[1] });
       let longest = 0, edgeA = f.points[0], edgeB = f.points[1];
       for (let i = 0; i < f.points.length; i++) {
         const a = f.points[i], b = f.points[(i + 1) % f.points.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -258,13 +259,13 @@ function loadOsmMap() {
         const outward = (mx - center[0]) * nx + (mz - center[1]) * nz >= 0 ? 1 : -1;
         const faceX = mx + nx * outward * .035, faceZ = mz + nz * outward * .035;
         const door = new THREE.Mesh(new THREE.BoxGeometry(.78, Math.min(1.9, h * .68), .065), new THREE.MeshStandardMaterial({ color: '#49382a', roughness: .9 }));
-        door.position.set(faceX, (y ?? 0) + Math.min(.95, h * .34), faceZ); door.rotation.y = -angle; scene.add(door);
+        door.position.set(faceX, Math.min(.95, h * .34), faceZ); door.rotation.y = -angle; buildingGroup.add(door);
         if (longest > 5) {
           const windowMat = new THREE.MeshStandardMaterial({ color: '#3a3832', roughness: .78, metalness: .08 });
           for (const side of [-1, 1]) {
             const windowMesh = new THREE.Mesh(new THREE.BoxGeometry(.62, .55, .05), windowMat);
-            windowMesh.position.set(mx + Math.cos(angle) * side * Math.min(1.35, longest * .22) + nx * outward * .045, (y ?? 0) + Math.min(h * .68, 2.25), mz + Math.sin(angle) * side * Math.min(1.35, longest * .22) + nz * outward * .045);
-            windowMesh.rotation.y = -angle; scene.add(windowMesh);
+            windowMesh.position.set(mx + Math.cos(angle) * side * Math.min(1.35, longest * .22) + nx * outward * .045, Math.min(h * .68, 2.25), mz + Math.sin(angle) * side * Math.min(1.35, longest * .22) + nz * outward * .045);
+            windowMesh.rotation.y = -angle; buildingGroup.add(windowMesh);
           }
         }
       }
