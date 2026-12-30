@@ -16,6 +16,11 @@ const files = [
     signature: Buffer.from('glTF')
   },
   {
+    name: 'dune-buggy-rigged.glb',
+    url: 'https://tevy.dev/models/dune-buggy/v1/lod0.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
     name: 'savanna-acacia-tree.glb',
     url: 'https://mint.gg/free-3d-models/download/savanna-acacia-tree.glb',
     signature: Buffer.from('glTF')
