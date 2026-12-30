@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171411"><title>Thar Trail · Jaisalmer</title><link rel="stylesheet" href="/src/style.css"></head><body>
+<main class="map-shell">
+  <iframe id="map" title="OpenStreetMap map of the Jaisalmer to Sam corridor" src="https://www.openstreetmap.org/export/embed.html?bbox=70.48%2C26.79%2C70.95%2C26.95&amp;layer=mapnik&amp;marker=26.912936%2C70.912508" loading="eager" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <header class="brand"><div class="eyebrow">Rajasthan · India</div><h1>THAR TRAIL</h1><p>Jaisalmer to Sam · open map exploration</p></header>
+  <aside class="panel"><div class="panel-label">REAL MAP · OSM</div><h2>Choose a landmark</h2><button class="place active" data-lat="26.912936" data-lon="70.912508"><span>01</span><b>Jaisalmer Fort</b><small>26.91294° N · 70.91251° E</small></button><button class="place" data-lat="26.87000" data-lon="70.78500"><span>02</span><b>Kuldhara ruins</b><small>26.87000° N · 70.78500° E</small></button><button class="place" data-lat="26.82972" data-lon="70.50694"><span>03</span><b>Sam</b><small>26.82972° N · 70.50694° E</small></button><div class="hint">Drag to pan · scroll to zoom<br>Click a landmark to move the pin</div><a class="open-map" id="openMap" target="_blank" rel="noopener">Open full map ↗</a></aside>
+  <footer><span>MAP DATA © OPENSTREETMAP CONTRIBUTORS · ODbL</span><span>MAP PREVIEW · TERRAIN DRIVING NOT IMPLEMENTED YET</span></footer>
+</main>
+<script>
+const map=document.querySelector('#map'), buttons=[...document.querySelectorAll('.place')], link=document.querySelector('#openMap');
+function select(button){buttons.forEach(b=>b.classList.toggle('active',b===button));const lat=button.dataset.lat,lon=button.dataset.lon;map.src=`https://www.openstreetmap.org/export/embed.html?bbox=70.48%2C26.79%2C70.95%2C26.95&layer=mapnik&marker=${lat}%2C${lon}`;link.href=`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=12/${lat}/${lon}`}
+buttons.forEach(b=>b.addEventListener('click',()=>select(b)));select(buttons[0]);
+</script></body></html>
