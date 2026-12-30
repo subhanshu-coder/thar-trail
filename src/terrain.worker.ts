@@ -1,7 +1,7 @@
 import { fromUrl, type GeoTIFF, type GeoTIFFImage } from 'geotiff';
 
 type Tile = { file: string; x: number; z: number; cols: number; rows: number };
-type Manifest = { source: string; sampleSpacingM: number; originElevation: number; tiles: Tile[] };
+type Manifest = { source: string; sampleSpacingX: number; sampleSpacingZ: number; originElevation: number; tiles: Tile[] };
 type Init = { type: 'init'; localBase: string; remoteUrl: string; origin: { lat: number; lon: number } };
 type Camera = { type: 'camera'; x: number; z: number };
 let localBase = '', manifest: Manifest | null = null, tiff: GeoTIFF | null = null, image: GeoTIFFImage | null = null;
@@ -23,7 +23,7 @@ async function init(args: Init) {
   const local = await fetch(`${localBase}/manifest.json`);
   if (local.ok) {
     manifest = await local.json() as Manifest;
-    if (!manifest.tiles.length || !manifest.sampleSpacingM) throw new Error('local terrain manifest is incomplete');
+    if (!manifest.tiles.length || !manifest.sampleSpacingX || !manifest.sampleSpacingZ) throw new Error('local terrain manifest is incomplete');
     originElevation = manifest.originElevation;
     self.postMessage({ type: 'ready', source: 'LOCAL COPERNICUS GLO-30 TILES', originElevation });
     return;
@@ -48,7 +48,7 @@ async function init(args: Init) {
 async function stream(worldX: number, worldZ: number) {
   if (manifest) {
     const range = 3800;
-    const wanted = manifest.tiles.filter(tile => tile.x <= worldX + range && tile.x + (tile.cols - 1) * manifest!.sampleSpacingM >= worldX - range && tile.z <= worldZ + range && tile.z + (tile.rows - 1) * manifest!.sampleSpacingM >= worldZ - range);
+    const wanted = manifest.tiles.filter(tile => tile.x <= worldX + range && tile.x + (tile.cols - 1) * manifest!.sampleSpacingX >= worldX - range && tile.z <= worldZ + range && tile.z + (tile.rows - 1) * manifest!.sampleSpacingZ >= worldZ - range);
     const visible = new Set(wanted.map(tile => tile.file));
     const remove = [...loaded].filter(key => !visible.has(key));
     if (remove.length) { for (const key of remove) loaded.delete(key); self.postMessage({ type: 'remove', keys: remove }); }
@@ -57,7 +57,7 @@ async function stream(worldX: number, worldZ: number) {
       const response = await fetch(`${localBase}/${tile.file}`);
       if (!response.ok) throw new Error(`cannot load local tile ${tile.file} (${response.status})`);
       const heights = await response.arrayBuffer(); queued.delete(tile.file); loaded.add(tile.file);
-      self.postMessage({ type: 'tile', key: tile.file, x: tile.x, z: tile.z, cols: tile.cols, rows: tile.rows, heights, spacingX: manifest.sampleSpacingM, spacingZ: manifest.sampleSpacingM, originElevation: manifest.originElevation }, [heights]);
+      self.postMessage({ type: 'tile', key: tile.file, x: tile.x, z: tile.z, cols: tile.cols, rows: tile.rows, heights, spacingX: manifest.sampleSpacingX, spacingZ: manifest.sampleSpacingZ, originElevation: manifest.originElevation }, [heights]);
     }
     return;
   }
