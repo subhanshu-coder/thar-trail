@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { PostProcessing } from 'three/webgpu';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
+import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { mrt, output, pass, uniform, velocity as motionVelocity } from 'three/tsl';
 import './style.css';
 
@@ -426,8 +427,14 @@ async function run() {
     const scenePass = pass(scene, camera);
     scenePass.setMRT(mrt({ output, velocity: motionVelocity }));
     const blurAmount = uniform(0.18);
+    const rayPass = godrays(scenePass.getTextureNode('depth'), camera, sun);
+    rayPass.raymarchSteps.value = 32;
+    rayPass.density.value = 0.18;
+    rayPass.maxDensity.value = 0.22;
+    rayPass.distanceAttenuation.value = 1.6;
+    const litScene = scenePass.getTextureNode('output').add(rayPass.getTextureNode());
     postProcessing = new PostProcessing(renderer);
-    postProcessing.outputNode = motionBlur(scenePass.getTextureNode(), scenePass.getTextureNode('velocity').mul(blurAmount));
+    postProcessing.outputNode = motionBlur(litScene, scenePass.getTextureNode('velocity').mul(blurAmount));
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
