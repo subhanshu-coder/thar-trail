@@ -181,8 +181,31 @@ function softGroundAt(x: number, z: number) {
   }
   return true;
 }
+function updateRoadElevations() {
+  for (const roadMesh of osmRoadMeshes) {
+    const pos = roadMesh.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < roadMesh.points.length; i++) {
+      const [x, z] = roadMesh.points[i], prev = roadMesh.points[Math.max(0, i - 1)], next = roadMesh.points[Math.min(roadMesh.points.length - 1, i + 1)];
+      const dx = next[0] - prev[0], dz = next[1] - prev[1], len = Math.hypot(dx, dz) || 1, nx = -dz / len * roadMesh.width / 2, nz = dx / len * roadMesh.width / 2;
+      const y = terrainHeight(x, z);
+      if (y === undefined) continue;
+      pos.setXYZ(i * 2, x + nx, y + .045, z + nz); pos.setXYZ(i * 2 + 1, x - nx, y + .045, z - nz);
+    }
+    pos.needsUpdate = true;
+    roadMesh.mesh.geometry.computeVertexNormals();
+  }
+}
 function loadOsmMap() {
   void fetch('/map/osm.json').then(response => { if (!response.ok) throw new Error('OSM map fetch failed'); return response.json(); }).then((map: { source?: string; features?: any[] }) => {
+    for (const f of map.features || []) if (f.type === 'building' && Array.isArray(f.points) && f.points.length >= 3) {
+      const shape = new THREE.Shape();
+      f.points.forEach((p: [number, number], i: number) => i ? shape.lineTo(p[0], -p[1]) : shape.moveTo(p[0], -p[1])); shape.closePath();
+      const h = Number(f.height) || 3.2; const geometry = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 1 }); geometry.rotateX(-Math.PI / 2);
+      const center = f.points.reduce((a: [number, number], p: [number, number]) => [a[0] + p[0] / f.points.length, a[1] + p[1] / f.points.length], [0, 0]);
+      const y = terrainHeight(center[0], center[1]);
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#b39a73', roughness: .96 }));
+      mesh.position.y = y ?? 0; mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+    }
     for (const f of map.features || []) if (f.type === 'road' && Array.isArray(f.points) && f.points.length > 1) {
       const road: OSMRoad = { points: f.points, width: Number(f.width) || 4, surface: String(f.surface || ''), highway: String(f.highway || '') };
       const index = osmRoads.push(road) - 1;
@@ -207,6 +230,7 @@ function loadOsmMap() {
     }
     status.textContent = (map.features || []).length ? 'COPERNICUS TERRAIN · OPENSTREETMAP ROADS' : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
     status.classList.add('ready');
+    updateRoadElevations();
     console.info('OSM map loaded:', map.source, (map.features || []).length, 'features');
   }).catch(error => console.warn('OSM map unavailable; off-road ground remains deformable:', error));
 }
@@ -263,6 +287,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
+  updateRoadElevations();
   const subdivisions = 4;
   const cols = (data.cols - 1) * subdivisions + 1;
   const rows = (data.rows - 1) * subdivisions + 1;
