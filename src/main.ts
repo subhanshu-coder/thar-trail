@@ -173,7 +173,7 @@ const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
 let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined; let customSettlementBuilt = false, settlementPalmsPlaced = false; const settlementSites: { x: number; z: number; angle: number }[] = [];
-let osmMapReady = false, customSettlementBuilt = false;
+let osmMapReady = false;
 function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
   const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
   const right: [number, number] = [-forward[1], forward[0]];
