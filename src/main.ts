@@ -21,6 +21,8 @@ root.innerHTML = `<canvas id="view"></canvas>
       <option value="offroad-4x4">TRAIL 4×4</option>
       <option value="dune-buggy">DUNE BUGGY</option>
       <option value="pickup-truck">PICKUP TRUCK</option>
+      <option value="armoured-scrap-truck">ARMOURED SCRAP TRUCK</option>
+      <option value="military-utility-vehicle">MILITARY UTILITY 4×4</option>
     </select><small id="vehicleLoadState">LOADING MODELS</small>
   </label></div>
   <div class="hud bottom"><div class="location">RIVER BRIDGE · MAIN STREET<div>CUSTOM CITY · MOUNTAIN VALLEY</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>1</b> chase &nbsp; <b>2</b> hood &nbsp; <b>3</b> side &nbsp; <b>4</b> overhead &nbsp; <b>C</b> cycle &nbsp; <b>V</b> vehicle &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>
@@ -471,9 +473,12 @@ function terrainHeight(x: number, z: number): number | undefined {
 function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   const ground = terrainHeight(x, z);
   if (ground === undefined) return undefined;
-  if (Math.abs(z) > 8 || Math.abs(x) > 52) return ground;
-  const ramp = Math.max(0, 1 - Math.max(0, Math.abs(x) - 30) / 22) * 6.2;
-  return ground + ramp;
+  if (bridgeDeckY <= 0 || Math.abs(z) > 15) return ground;
+  const distance = Math.abs(x), halfSpan = 46, rampEnd = 84;
+  if (distance <= halfSpan) return bridgeDeckY;
+  if (distance >= rampEnd) return ground;
+  const u = (distance - halfSpan) / (rampEnd - halfSpan), smooth = u * u * (3 - 2 * u);
+  return THREE.MathUtils.lerp(bridgeDeckY, ground, smooth);
 }
 function riverSurfaceAt(z: number) { return z >= 420 ? 41.56 : 41.56 - (420 - z) * 0.018; }
 function createRiverFlowTexture() {
@@ -508,11 +513,12 @@ function addCityMainRoad() {
 function buildCityInfrastructure() {
   if (!terrainReady) return;
   if (!cityInfrastructureBuilt) {
+    const bridgeBase = terrainHeight(0, 0) ?? 20;
+    bridgeDeckY = Math.max(bridgeBase + 8, riverSurfaceAt(0) + 4.5);
     const roadSegments = 160, roadPositions = new Float32Array((roadSegments + 1) * 2 * 3), roadIndices: number[] = [];
     for (let i = 0; i <= roadSegments; i++) {
-      const x = -1000 + i * 2000 / roadSegments, base = terrainHeight(x, 0) ?? 0;
-      const rise = Math.max(0, 1 - Math.max(0, Math.abs(x) - 30) / 22) * 6.2;
-      for (let side = 0; side < 2; side++) roadPositions.set([x, base + rise + .16, side ? 7.5 : -7.5], (i * 2 + side) * 3);
+      const x = -1000 + i * 2000 / roadSegments, roadY = bridgeSurfaceHeight(x, 0) ?? terrainHeight(x, 0) ?? 0;
+      for (let side = 0; side < 2; side++) roadPositions.set([x, roadY + .16, side ? 7.5 : -7.5], (i * 2 + side) * 3);
       if (i) { const k = i * 2; roadIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
     }
     const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.BufferAttribute(roadPositions, 3)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
@@ -540,9 +546,8 @@ function buildCityInfrastructure() {
   }
   if (bridgePrototype && !cityBridgeBuilt) {
     const box = new THREE.Box3().setFromObject(bridgePrototype), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
-    const horizontal = Math.max(size.x, size.z), scale = 68 / Math.max(.1, horizontal), base = terrainHeight(0, 0) ?? 20;
-    bridgeDeckY = base + 6.2;
-    const root = new THREE.Group(), oriented = new THREE.Group(); root.position.set(0, bridgeDeckY - size.y * scale * .82, 0); oriented.rotation.y = size.x >= size.z ? 0 : Math.PI / 2;
+    const horizontal = Math.max(size.x, size.z), scale = 92 / Math.max(.1, horizontal);
+    const root = new THREE.Group(), oriented = new THREE.Group(); root.position.set(0, bridgeDeckY - size.y * scale * .12, 0); oriented.rotation.y = size.x >= size.z ? 0 : Math.PI / 2;
     const model = bridgePrototype.clone(true); model.scale.setScalar(scale); model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
     oriented.add(model); root.add(oriented); scene.add(root); cityBridgeBuilt = true;
@@ -684,12 +689,14 @@ const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; baseY
 const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
 let riverFlowTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
-type VehicleId = 'offroad-4x4' | 'dune-buggy' | 'pickup-truck';
+type VehicleId = 'offroad-4x4' | 'dune-buggy' | 'pickup-truck' | 'armoured-scrap-truck' | 'military-utility-vehicle';
 type VehicleSpec = { id: VehicleId; label: string; file: string; length: number; acceleration: number; maxSpeed: number; reverseSpeed: number; steering: number };
 const vehicleSpecs: VehicleSpec[] = [
   { id: 'offroad-4x4', label: 'RIGGED OFF-ROAD 4×4', file: 'offroad-4x4-rigged.glb', length: 4.2, acceleration: 4.6, maxSpeed: 29, reverseSpeed: 5.5, steering: 1 },
   { id: 'dune-buggy', label: 'DUNE BUGGY', file: 'dune-buggy-rigged.glb', length: 3.8, acceleration: 6.6, maxSpeed: 32, reverseSpeed: 6, steering: 1.15 },
-  { id: 'pickup-truck', label: 'CREW CAB PICKUP', file: 'crew-cab-pickup.glb', length: 5.3, acceleration: 3.8, maxSpeed: 26, reverseSpeed: 4.8, steering: .78 }
+  { id: 'pickup-truck', label: 'CREW CAB PICKUP', file: 'crew-cab-pickup.glb', length: 5.3, acceleration: 3.8, maxSpeed: 26, reverseSpeed: 4.8, steering: .78 },
+  { id: 'armoured-scrap-truck', label: 'ARMOURED SCRAP TRUCK', file: 'armoured-scrap-truck.glb', length: 6.65, acceleration: 2.8, maxSpeed: 22, reverseSpeed: 4.5, steering: .62 },
+  { id: 'military-utility-vehicle', label: 'MILITARY UTILITY 4×4', file: 'military-utility-vehicle.glb', length: 5.42, acceleration: 3.5, maxSpeed: 26, reverseSpeed: 5, steering: .8 }
 ];
 const vehicleModelAssets = new Map<VehicleId, THREE.Object3D>();
 let requestedVehicleId: VehicleId = 'offroad-4x4';
@@ -912,7 +919,7 @@ async function run() {
   void new GLTFLoader().loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
-  void new GLTFLoader().loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 bridge model unavailable; the road still crosses the river:', error));
+  void new GLTFLoader().loadAsync('/assets/steel-truss-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
   vehicleSpecs.forEach(spec => {
     void new GLTFLoader().loadAsync('/assets/' + spec.file).then(gltf => {
       vehicleModelAssets.set(spec.id, gltf.scene);
