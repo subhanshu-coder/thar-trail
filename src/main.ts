@@ -171,7 +171,11 @@ function surfaceDetail(x: number, z: number): number {
   const warped = x + Math.sin(z * 0.0017) * 31;
   const rock = Math.sin(warped * 0.008 + Math.sin(z * 0.006) * 1.3) * 1.05;
   const shoulder = Math.sin(x * 0.021 + z * 0.014) * 0.32;
-  return rock + shoulder;
+  // Open the east bank into a low downstream floodplain so the river has a clear outlet.
+  const downstream = THREE.MathUtils.smoothstep(-z, 90, 980);
+  const bankEdge = riverCenterAt(z) + riverHalfWidthAt(z) - 8;
+  const outletCut = downstream * THREE.MathUtils.smoothstep(x - bankEdge, 0, 240) * 32;
+  return rock + shoulder - outletCut;
 }
 type OSMRoad = { points: [number, number][]; width: number; surface: string; highway: string; minX: number; maxX: number; minZ: number; maxZ: number };
 const worldRoads: OSMRoad[] = [];
@@ -484,7 +488,7 @@ function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   return Math.max(THREE.MathUtils.lerp(bridgeDeckY, ground, smooth), ground + .24);
 }
 function riverCenterAt(z: number) { return 5 * Math.sin((z - 10) * .0015) + 1.8 * Math.sin((z - 10) * .005); }
-function riverHalfWidthAt(z: number) { return 27 + 2.5 * Math.sin(z * .003); }
+function riverHalfWidthAt(z: number) { return 27 + 2.5 * Math.sin(z * .003) + 64 * THREE.MathUtils.smoothstep(-z, 90, 980); }
 function riverSurfaceAt(x: number, z: number) {
   const centerX = riverCenterAt(z), centerGround = terrainHeight(centerX, z) ?? terrainHeight(0, z) ?? 28;
   const bank = terrainHeight(x, z), channelLevel = centerGround + .62;
