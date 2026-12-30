@@ -155,6 +155,61 @@ function duneDetail(x: number, z: number): number {
   const ripple = Math.sin(x * 0.11 + z * 0.035) * 0.13;
   return ridge + crossWind + ripple;
 }
+type OSMRoad = { points: [number, number][]; width: number; surface: string; highway: string };
+const osmRoads: OSMRoad[] = [];
+const roadCells = new Map<string, number[]>();
+const roadCellSize = 80;
+const roadCellKey = (x: number, z: number) => Math.floor(x / roadCellSize) + ':' + Math.floor(z / roadCellSize);
+const osmRoadMeshes: { mesh: THREE.Mesh; points: [number, number][]; width: number }[] = [];
+function hardRoad(surface: string, highway: string) {
+  if (/asphalt|concrete|paved|paving_stones|cobblestone|metal|wood/.test(surface)) return true;
+  if (/sand|dirt|earth|mud|ground|unpaved|compacted|gravel/.test(surface)) return false;
+  return /primary|secondary|tertiary|residential|living_street/.test(highway);
+}
+function softGroundAt(x: number, z: number) {
+  const nearby = new Set<number>();
+  const cx = Math.floor(x / roadCellSize), cz = Math.floor(z / roadCellSize);
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const i of roadCells.get((cx + dx) + ':' + (cz + dz)) || []) nearby.add(i);
+  for (const i of nearby) {
+    const road = osmRoads[i];
+    for (let j = 1; j < road.points.length; j++) {
+      const [ax, az] = road.points[j - 1], [bx, bz] = road.points[j];
+      const vx = bx - ax, vz = bz - az, len2 = vx * vx + vz * vz;
+      const t = len2 ? THREE.MathUtils.clamp(((x - ax) * vx + (z - az) * vz) / len2, 0, 1) : 0;
+      if (Math.hypot(x - (ax + vx * t), z - (az + vz * t)) < road.width * 0.5 + 0.25) return !hardRoad(road.surface, road.highway);
+    }
+  }
+  return true;
+}
+function loadOsmMap() {
+  void fetch('/map/osm.json').then(response => { if (!response.ok) throw new Error('OSM map fetch failed'); return response.json(); }).then((map: { source?: string; features?: any[] }) => {
+    for (const f of map.features || []) if (f.type === 'road' && Array.isArray(f.points) && f.points.length > 1) {
+      const road: OSMRoad = { points: f.points, width: Number(f.width) || 4, surface: String(f.surface || ''), highway: String(f.highway || '') };
+      const index = osmRoads.push(road) - 1;
+      for (let j = 1; j < road.points.length; j++) {
+        const a = road.points[j - 1], b = road.points[j];
+        const minX = Math.floor(Math.min(a[0], b[0]) / roadCellSize), maxX = Math.floor(Math.max(a[0], b[0]) / roadCellSize);
+        const minZ = Math.floor(Math.min(a[1], b[1]) / roadCellSize), maxZ = Math.floor(Math.max(a[1], b[1]) / roadCellSize);
+        for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) { const key = cx + ':' + cz, list = roadCells.get(key) || []; list.push(index); roadCells.set(key, list); }
+      }
+      const positions = new Float32Array(road.points.length * 2 * 3), indices: number[] = [];
+      for (let j = 0; j < road.points.length; j++) {
+        const prev = road.points[Math.max(0, j - 1)], next = road.points[Math.min(road.points.length - 1, j + 1)];
+        const dx = next[0] - prev[0], dz = next[1] - prev[1], len = Math.hypot(dx, dz) || 1, nx = -dz / len * road.width / 2, nz = dx / len * road.width / 2;
+        positions.set([road.points[j][0] + nx, 0, road.points[j][1] + nz, road.points[j][0] - nx, 0, road.points[j][1] - nz], j * 6);
+        if (j) { const k = j * 2; indices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+      }
+      const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geometry.setIndex(indices);
+      const soft = !hardRoad(road.surface, road.highway);
+      const material = new THREE.MeshStandardMaterial({ color: soft ? '#92734f' : '#514d46', roughness: soft ? .98 : .86, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
+      osmRoadMeshes.push({ mesh, points: road.points, width: road.width });
+    }
+    status.textContent = (map.features || []).length ? 'COPERNICUS TERRAIN · OPENSTREETMAP ROADS' : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
+    status.classList.add('ready');
+    console.info('OSM map loaded:', map.source, (map.features || []).length, 'features');
+  }).catch(error => console.warn('OSM map unavailable; off-road ground remains deformable:', error));
+}
 const rutDepths = new Map<string, number>();
 const rutCellSize = 1;
 function rutKey(x: number, z: number) { return Math.floor(x / rutCellSize) + ':' + Math.floor(z / rutCellSize); }
@@ -418,6 +473,7 @@ async function run() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     mode.textContent = 'WEBGL2';
   }
+  loadOsmMap();
   void new RGBELoader().loadAsync('/assets/rogland_overcast_2k.hdr').then(environment => {
     environment.mapping = THREE.EquirectangularReflectionMapping;
     scene.environment = environment;
@@ -516,7 +572,7 @@ async function run() {
       wheels.forEach(wheel => {
         const p = wheelWorldPosition(wheel), previous = wheel.pivot.userData.lastRutPosition as THREE.Vector2 | undefined;
         if (!previous || previous.distanceTo(new THREE.Vector2(p.x, p.z)) > 0.75) {
-          pressRut(p.x, p.z);
+          if (softGroundAt(p.x, p.z)) pressRut(p.x, p.z);
           wheel.pivot.userData.lastRutPosition = new THREE.Vector2(p.x, p.z);
         }
       });
