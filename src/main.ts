@@ -600,8 +600,9 @@ function buildCityInfrastructure() {
     fillGeometry.setAttribute('uv2', new THREE.Float32BufferAttribute(fillUvs.slice(), 2));
     fillGeometry.setAttribute('color', new THREE.Float32BufferAttribute(fillColors, 3));
     fillGeometry.setIndex(fillIndices); fillGeometry.computeVertexNormals();
-    const sandFill = new THREE.Mesh(fillGeometry, terrainMaterial);
-    sandFill.material.side = THREE.DoubleSide; sandFill.receiveShadow = true; scene.add(sandFill);
+    const sandFillMaterial = terrainMaterial.clone(); sandFillMaterial.side = THREE.DoubleSide;
+    const sandFill = new THREE.Mesh(fillGeometry, sandFillMaterial);
+    sandFill.receiveShadow = true; scene.add(sandFill);
     riverFlowTexture = createRiverFlowTexture();
     const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [];
     const waterRows = 500, waterColumns = 12, startZ = 820, endZ = -1000;
