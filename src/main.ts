@@ -561,16 +561,33 @@ function buildCityInfrastructure() {
     }
     const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.BufferAttribute(roadPositions, 3)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
     const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road);
-    const fillPositions: number[] = [], fillIndices: number[] = [], fillStations = 76, fillWidth = 8.0;
+    const fillPositions: number[] = [], fillUvs: number[] = [], fillColors: number[] = [], fillIndices: number[] = [], fillStations = 92, fillWidth = 8.0;
     for (const sign of [-1, 1]) {
       const baseVertex = fillPositions.length / 3;
       for (let i = 0; i <= fillStations; i++) {
         const distance = 34 + i * 76 / fillStations, x = sign * distance, roadY = bridgeSurfaceHeight(x, 0);
         if (roadY === undefined) continue;
         const leftZ = -fillWidth, rightZ = fillWidth;
-        const leftGround = terrainHeight(x, leftZ) ?? terrainHeight(x, 0) ?? roadY - .25;
-        const rightGround = terrainHeight(x, rightZ) ?? terrainHeight(x, 0) ?? roadY - .25;
-        fillPositions.push(x, roadY - .12, leftZ, x, roadY - .12, rightZ, x, leftGround - .02, leftZ, x, rightGround - .02, rightZ);
+        const centerGround = terrainHeight(x, 0) ?? roadY - .24;
+        const leftGround = terrainHeight(x, leftZ) ?? centerGround;
+        const rightGround = terrainHeight(x, rightZ) ?? centerGround;
+        const progress = i / fillStations;
+        const taperU = THREE.MathUtils.clamp((progress - .36) / .64, 0, 1);
+        const taper = (1 - taperU) * (1 - taperU) * (1 + 2 * taperU);
+        const averageGround = (centerGround + leftGround + rightGround) / 3;
+        const fillDepth = Math.max(0, roadY - averageGround - .18) * taper;
+        const topLeft = Math.min(roadY - .14, leftGround + fillDepth);
+        const topRight = Math.min(roadY - .14, rightGround + fillDepth);
+        const vertices: [number, number, number][] = [
+          [x, topLeft, leftZ], [x, topRight, rightZ],
+          [x, leftGround - .02, leftZ], [x, rightGround - .02, rightZ]
+        ];
+        for (const [vx, vy, vz] of vertices) {
+          const grain = (Math.sin(vx * .071 + vz * .19) + Math.sin(vz * .13 - vx * .024)) * .012;
+          fillPositions.push(vx, vy, vz);
+          fillUvs.push(vx / 16, vz / 16);
+          fillColors.push(.53 + grain, .43 + grain * .7, .34 + grain * .45);
+        }
         if (i) {
           const prev = baseVertex + (i - 1) * 4, cur = baseVertex + i * 4;
           fillIndices.push(prev, cur, prev + 1, prev + 1, cur, cur + 1, prev, prev + 2, cur, cur, prev + 2, cur + 2, prev + 1, cur + 1, prev + 3, prev + 1, prev + 3, prev + 2);
@@ -579,9 +596,12 @@ function buildCityInfrastructure() {
     }
     const fillGeometry = new THREE.BufferGeometry();
     fillGeometry.setAttribute('position', new THREE.Float32BufferAttribute(fillPositions, 3));
+    fillGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(fillUvs, 2));
+    fillGeometry.setAttribute('uv2', new THREE.Float32BufferAttribute(fillUvs.slice(), 2));
+    fillGeometry.setAttribute('color', new THREE.Float32BufferAttribute(fillColors, 3));
     fillGeometry.setIndex(fillIndices); fillGeometry.computeVertexNormals();
-    const sandFill = new THREE.Mesh(fillGeometry, new THREE.MeshStandardMaterial({ color: '#b49a71', roughness: .96, side: THREE.DoubleSide }));
-    sandFill.receiveShadow = true; scene.add(sandFill);
+    const sandFill = new THREE.Mesh(fillGeometry, terrainMaterial);
+    sandFill.material.side = THREE.DoubleSide; sandFill.receiveShadow = true; scene.add(sandFill);
     riverFlowTexture = createRiverFlowTexture();
     const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [];
     const waterRows = 500, waterColumns = 12, startZ = 820, endZ = -1000;
