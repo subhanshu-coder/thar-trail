@@ -14,7 +14,7 @@
 - [Indian House](https://mint.gg/free-3d-models/indian-house) — textured house GLB; CC0 1.0.
 - [Desert Adobe House](https://mint.gg/free-3d-models/desert-adobe-house) — textured adobe house GLB; CC0 1.0.
 - [Indian Haveli Mansion](https://mint.gg/free-3d-models/indian-haveli-mansion) — sandstone haveli GLB; CC0 1.0.
-- [Steel Truss Bridge](https://tevy.dev/models/steel-truss-bridge) by tevy — 55 m two-lane through-truss bridge GLB, scaled to a 92 m crossing in the fictional river city; CC0 1.0.
+- [Stone Arch Bridge](https://tevy.dev/models/stone-arch-bridge) by tevy — 36 m three-arch granite road bridge with a narrow country deck; CC0 1.0.
 - [Maratha Hill Fort](https://mint.gg/free-3d-models/maratha-hill-fort) — textured 3D hill fort; CC0 1.0.
 - [Red Fort](https://mint.gg/free-3d-models/red-fort) — textured sandstone fort gate GLB; CC0 1.0. Used as a fictional city landmark, not as a claim that this is the real Delhi monument.
 
