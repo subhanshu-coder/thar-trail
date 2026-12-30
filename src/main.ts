@@ -17,7 +17,9 @@ const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `<canvas id="view"></canvas>
   <div class="hud top"><div class="brand"><span>RAJASTHAN · INDIA</span><b>THAR TRAIL</b><small>JAISALMER · OFF-ROAD TEST DRIVE</small></div><div class="status-stack"><div id="status" class="status">CONNECTING TO COPERNICUS GLO-30…</div><div id="cameraMode" class="status mode">CHASE CAMERA · C TO CHANGE</div></div></div>
   <div class="hud vehicle-hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear"><b id="gear">N</b><small>GEAR</small></div><div class="rpm"><div>ENGINE RPM <span id="rpm">850</span></div><div class="rpm-track"><i id="rpmBar"></i></div></div><div class="vehicle-name">4×4 DESERT JEEP</div></div>
-  <div class="hud bottom"><div class="location">JAISALMER FORT<div>26°54′46.6″ N · 70°54′45.0″ E</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>SPACE</b> handbrake &nbsp; <b>C</b> chase/hood view &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>`;
+  <div class="hud bottom"><div class="location">JAISALMER FORT<div>26°54′46.6″ N · 70°54′45.0″ E</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>1</b> chase &nbsp; <b>2</b> hood &nbsp; <b>3</b> side &nbsp; <b>4</b> overhead &nbsp; <b>C</b> cycle &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>
+  <button id="mapToggle" class="map-toggle" type="button" aria-label="Expand local driving map"><canvas id="miniMap" width="440" height="280"></canvas><span>LOCAL MAP · CLICK TO EXPAND</span></button>
+  <div id="mapOverlay" class="map-overlay" hidden><section class="map-panel"><header><b>JAISALMER LOCAL MAP</b><div><button id="mapZoomOut" type="button">−</button><button id="mapZoomIn" type="button">+</button><button id="mapClose" type="button">CLOSE</button></div></header><canvas id="largeMap" width="1000" height="700"></canvas><small>OSM roads · centered on jeep · wheel direction shown in gold</small></section></div>`;
 
 const status = document.querySelector<HTMLDivElement>('#status')!;
 const cameraMode = document.querySelector<HTMLDivElement>('#cameraMode')!;
@@ -26,6 +28,10 @@ const gearReadout = document.querySelector<HTMLSpanElement>('#gear')!;
 const rpmReadout = document.querySelector<HTMLSpanElement>('#rpm')!;
 const rpmBar = document.querySelector<HTMLElement>('#rpmBar')!;
 const mode = document.querySelector<HTMLDivElement>('#renderMode')!;
+const minimap = document.querySelector<HTMLCanvasElement>('#miniMap')!;
+const largeMap = document.querySelector<HTMLCanvasElement>('#largeMap')!;
+const mapOverlay = document.querySelector<HTMLDivElement>('#mapOverlay')!;
+let mapRange = 1800;
 function showFatalError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   console.error('Thar Trail startup/render error:', error);
@@ -53,7 +59,7 @@ scene.add(new THREE.HemisphereLight(0xffe5c5, 0x695343, 1.35));
 const sun = new THREE.DirectionalLight(0xffebce, 3.1);
 sun.position.copy(sunVector.clone().multiplyScalar(5000));
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.camera.left = -50; sun.shadow.camera.right = 50; sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
 sun.shadow.bias = -0.0002;
 scene.add(sun);
@@ -155,7 +161,7 @@ function duneDetail(x: number, z: number): number {
   const ripple = Math.sin(x * 0.11 + z * 0.035) * 0.13;
   return ridge + crossWind + ripple;
 }
-type OSMRoad = { points: [number, number][]; width: number; surface: string; highway: string };
+type OSMRoad = { points: [number, number][]; width: number; surface: string; highway: string; minX: number; maxX: number; minZ: number; maxZ: number };
 const osmRoads: OSMRoad[] = [];
 const roadCells = new Map<string, number[]>();
 const roadCellSize = 80;
@@ -197,6 +203,33 @@ function updateRoadElevations() {
     roadMesh.mesh.geometry.computeVertexNormals();
   }
 }
+function drawLocalMap(target: HTMLCanvasElement, range: number) {
+  const ctx = target.getContext('2d'); if (!ctx) return;
+  const w = target.width, h = target.height, scale = Math.min(w, h) / (range * 2);
+  ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#171b19'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(218,202,169,.09)'; ctx.lineWidth = 1;
+  for (let x = w / 2 % 48; x < w; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = h / 2 % 48; y < h; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  ctx.save(); ctx.translate(w / 2 - jeep.position.x * scale, h / 2 - jeep.position.z * scale); ctx.scale(scale, scale);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const road of osmRoads) {
+    if (!road.points.length) continue;
+    if (road.maxX < jeep.position.x - range || road.minX > jeep.position.x + range || road.maxZ < jeep.position.z - range || road.minZ > jeep.position.z + range) continue;
+    ctx.beginPath(); road.points.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+    ctx.strokeStyle = hardRoad(road.surface, road.highway) ? '#777b78' : '#b69a6b';
+    ctx.lineWidth = Math.max(2.2, road.width * .8); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(-yaw);
+  ctx.fillStyle = '#f2bd74'; ctx.strokeStyle = '#fff1d8'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(9, 10); ctx.lineTo(0, 6); ctx.lineTo(-9, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#e6dac6'; ctx.font = 'bold 16px ui-monospace,monospace'; ctx.fillText('N', w - 27, 24);
+}
+document.querySelector<HTMLButtonElement>('#mapToggle')!.addEventListener('click', () => { mapOverlay.hidden = false; drawLocalMap(largeMap, mapRange); });
+document.querySelector<HTMLButtonElement>('#mapClose')!.addEventListener('click', () => { mapOverlay.hidden = true; });
+document.querySelector<HTMLButtonElement>('#mapZoomIn')!.addEventListener('click', () => { mapRange = Math.max(400, mapRange / 1.5); drawLocalMap(largeMap, mapRange); });
+document.querySelector<HTMLButtonElement>('#mapZoomOut')!.addEventListener('click', () => { mapRange = Math.min(12000, mapRange * 1.5); drawLocalMap(largeMap, mapRange); });
 function loadOsmMap() {
   void fetch('/map/osm.json').then(response => { if (!response.ok) throw new Error('OSM map fetch failed'); return response.json(); }).then((map: { source?: string; features?: any[] }) => {
     for (const f of map.features || []) if (f.type === 'building' && Array.isArray(f.points) && f.points.length >= 3) {
@@ -209,7 +242,8 @@ function loadOsmMap() {
       mesh.position.y = y ?? 0; mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); osmBuildings.push({ mesh, x: center[0], z: center[1] });
     }
     for (const f of map.features || []) if (f.type === 'road' && Array.isArray(f.points) && f.points.length > 1) {
-      const road: OSMRoad = { points: f.points, width: Number(f.width) || 4, surface: String(f.surface || ''), highway: String(f.highway || '') };
+      const xs = f.points.map((p: [number, number]) => p[0]), zs = f.points.map((p: [number, number]) => p[1]);
+      const road: OSMRoad = { points: f.points, width: Number(f.width) || 4, surface: String(f.surface || ''), highway: String(f.highway || ''), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
       const index = osmRoads.push(road) - 1;
       for (let j = 1; j < road.points.length; j++) {
         const a = road.points[j - 1], b = road.points[j];
@@ -233,12 +267,29 @@ function loadOsmMap() {
     const roadCount = (map.features || []).filter(f => f.type === 'road').length;
     status.textContent = roadCount ? `COPERNICUS · ${roadCount} OSM ROADS` : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
     status.classList.add('ready');
-    updateRoadElevations();
+    updateRoadElevations(); drawLocalMap(minimap, 1800); drawLocalMap(largeMap, mapRange);
     console.info('OSM map loaded:', map.source, (map.features || []).length, 'features');
   }).catch(error => console.warn('OSM map unavailable; off-road ground remains deformable:', error));
 }
 const rutDepths = new Map<string, number>();
 const rutCellSize = 1;
+const rutStampCapacity = 20000;
+const rutStampGeometry = new THREE.PlaneGeometry(.78, .92); rutStampGeometry.rotateX(-Math.PI / 2);
+const rutStampMaterial = new THREE.MeshStandardMaterial({ color: '#55402c', roughness: 1, transparent: true, opacity: .58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+const rutStamps = new THREE.InstancedMesh(rutStampGeometry, rutStampMaterial, rutStampCapacity);
+rutStamps.count = 0; rutStamps.frustumCulled = false; scene.add(rutStamps);
+const rutStampTransform = new THREE.Object3D();
+let rutStampIndex = 0;
+function stampRut(x: number, z: number, heading: number) {
+  const y = terrainHeight(x, z) ?? jeep.position.y;
+  rutStampTransform.position.set(x, y + .055, z);
+  rutStampTransform.rotation.set(0, heading, 0);
+  rutStampTransform.updateMatrix();
+  rutStamps.setMatrixAt(rutStampIndex, rutStampTransform.matrix);
+  rutStampIndex = (rutStampIndex + 1) % rutStampCapacity;
+  rutStamps.count = Math.min(rutStampCapacity, rutStamps.count + 1);
+  rutStamps.instanceMatrix.needsUpdate = true;
+}
 function rutKey(x: number, z: number) { return Math.floor(x / rutCellSize) + ':' + Math.floor(z / rutCellSize); }
 function rutDepthAt(x: number, z: number): number {
   const gx = x / rutCellSize - 0.5, gz = z / rutCellSize - 0.5;
@@ -291,7 +342,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
   updateRoadElevations();
-  const subdivisions = 4;
+  const subdivisions = 1;
   const cols = (data.cols - 1) * subdivisions + 1;
   const rows = (data.rows - 1) * subdivisions + 1;
   const positions = new Float32Array(cols * rows * 3);
@@ -332,31 +383,12 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     colors[k * 3 + 2] = THREE.MathUtils.clamp(0.235 + ridgeTone * 0.038 + grain * 0.011 + slope * 0.042, 0, 1);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const baseY = new Float32Array(cols * rows);
-  for (let i = 0; i < baseY.length; i++) baseY[i] = positions[i * 3 + 1];
-  geometry.userData.baseY = baseY;
   const mesh = new THREE.Mesh(geometry, terrainMaterial);
   mesh.receiveShadow = true;
   mesh.frustumCulled = true;
   meshes.set(data.key, mesh); scene.add(mesh);
 };
 worker.postMessage({ type: 'init', localBase: '/terrain', remoteUrl: '', origin: { lat: 26.912936, lon: 70.912508 } });
-let lastRutVisualUpdate = 0;
-function updateRutVisuals() {
-  for (const mesh of meshes.values()) {
-    const positions = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const baseY = mesh.geometry.userData.baseY as Float32Array | undefined;
-    if (!baseY) continue;
-    let touched = false;
-    for (let i = 0; i < positions.count; i++) {
-      const x = positions.getX(i), z = positions.getZ(i);
-      if (Math.abs(x - jeep.position.x) > 42 || Math.abs(z - jeep.position.z) > 42) continue;
-      const y = baseY[i] - rutDepthAt(x, z);
-      if (Math.abs(positions.getY(i) - y) > 0.0005) { positions.setY(i, y); touched = true; }
-    }
-    if (touched) { positions.needsUpdate = true; mesh.geometry.computeVertexNormals(); }
-  }
-}
 
 
 const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = shadowCanvas.height = 128;
@@ -414,14 +446,20 @@ for (const x of [-0.88, 0.88]) {
 }
 box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
 box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
-const wheels: { pivot: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; travel: number; travelVelocity: number }[] = [];
+const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; travel: number; travelVelocity: number }[] = [];
 for (const z of [-1.15, 1.15]) for (const x of [-1.02, 1.02]) {
   const pivot = new THREE.Group(); pivot.position.set(x, 0.54, z); body.add(pivot);
+  const spin = new THREE.Group(); pivot.add(spin);
   const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.32, 24), rubber);
-  tire.rotation.z = Math.PI / 2; tire.castShadow = true; pivot.add(tire);
+  tire.rotation.z = Math.PI / 2; tire.castShadow = true; spin.add(tire);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.34, 16), chrome);
-  hub.rotation.z = Math.PI / 2; pivot.add(hub);
-  wheels.push({ pivot, tire, front: z < 0, x, z, travel: 0, travelVelocity: 0 });
+  hub.rotation.z = Math.PI / 2; spin.add(hub);
+  const tread = new THREE.MeshStandardMaterial({ color: '#20211f', roughness: .98 });
+  for (let i = 0; i < 20; i++) {
+    const a = i / 20 * Math.PI * 2, lug = new THREE.Mesh(new THREE.BoxGeometry(.30, .065, .11), tread);
+    lug.position.set(0, .472 * Math.cos(a), .472 * Math.sin(a)); lug.rotation.x = a; spin.add(lug);
+  }
+  wheels.push({ pivot, spin, tire, front: z < 0, x, z, travel: 0, travelVelocity: 0 });
 }
 
 const dustCanvas = document.createElement('canvas'); dustCanvas.width = dustCanvas.height = 64;
@@ -442,7 +480,7 @@ dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3
 dustGeometry.setAttribute('color', new THREE.BufferAttribute(dustColors, 3).setUsage(THREE.DynamicDrawUsage));
 const dust = new THREE.Points(dustGeometry, dustMaterial); dust.frustumCulled = false; scene.add(dust);
 let nextDustParticle = 0;
-let yaw = 1.46, velocity = 0, steering = 0, cameraStyle: 'chase' | 'hood' = 'chase';
+let yaw = 1.46, velocity = 0, steering = 0, cameraStyle: 'chase' | 'hood' | 'side' | 'overhead' = 'chase';
 const keys = new Set<string>();
 let audioContext: AudioContext | undefined, engineOsc: OscillatorNode | undefined, engineWhine: OscillatorNode | undefined, engineGain: GainNode | undefined;
 function startEngineAudio() {
@@ -469,9 +507,14 @@ document.addEventListener('keydown', event => {
   keys.add(event.code);
   if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
   if (event.code === 'KeyW' || event.code === 'KeyS' || event.code === 'ArrowUp' || event.code === 'ArrowDown') startEngineAudio();
+  if (!event.repeat && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(event.code)) {
+    cameraStyle = ({ Digit1: 'chase', Digit2: 'hood', Digit3: 'side', Digit4: 'overhead' } as const)[event.code as 'Digit1' | 'Digit2' | 'Digit3' | 'Digit4'];
+    cameraMode.textContent = cameraStyle.toUpperCase() + ' CAMERA · C TO CYCLE';
+  }
   if (event.code === 'KeyC' && !event.repeat) {
-    cameraStyle = cameraStyle === 'chase' ? 'hood' : 'chase';
-    cameraMode.textContent = cameraStyle === 'chase' ? 'CHASE CAMERA · C TO CHANGE' : 'HOOD CAMERA · C TO CHANGE';
+    const modes = ['chase', 'hood', 'side', 'overhead'] as const;
+    cameraStyle = modes[(modes.indexOf(cameraStyle) + 1) % modes.length];
+    cameraMode.textContent = cameraStyle.toUpperCase() + ' CAMERA · 1–4';
   }
   if (event.code === 'KeyR') { jeep.position.set(0, 0, 0); yaw = 1.46; velocity = 0; steering = 0; }
 });
@@ -517,6 +560,7 @@ async function run() {
     vehicle.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
     vehicle.rotation.y = Math.PI;
     for (const child of [...body.children]) child.visible = false;
+    wheels.forEach(wheel => { wheel.pivot.visible = true; });
     body.add(vehicle);
     vehicle.traverse(object => {
       if (object instanceof THREE.Mesh) {
@@ -526,7 +570,7 @@ async function run() {
       }
     });
   }).catch(error => console.warn('CC0 off-road vehicle unavailable; retaining the local jeep blockout:', error));
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
     try {
@@ -594,18 +638,17 @@ async function run() {
       wheel.travel += wheel.travelVelocity * suspensionStep;
       wheel.pivot.position.y = 0.54 + wheel.travel;
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
-      wheel.tire.rotation.x -= velocity * suspensionStep / 0.48;
+      wheel.spin.rotation.x -= velocity * suspensionStep / 0.48;
     });
     if (Math.abs(velocity) > 2) {
       wheels.forEach(wheel => {
         const p = wheelWorldPosition(wheel), previous = wheel.pivot.userData.lastRutPosition as THREE.Vector2 | undefined;
         if (!previous || previous.distanceTo(new THREE.Vector2(p.x, p.z)) > 0.75) {
-          if (softGroundAt(p.x, p.z)) pressRut(p.x, p.z);
+          if (softGroundAt(p.x, p.z)) { pressRut(p.x, p.z); stampRut(p.x, p.z, yaw); }
           wheel.pivot.userData.lastRutPosition = new THREE.Vector2(p.x, p.z);
         }
       });
-      const now = clock.elapsedTime;
-      if (now - lastRutVisualUpdate > 0.16) { updateRutVisuals(); lastRutVisualUpdate = now; }
+
     }
     if (Math.abs(velocity) > 3 && Math.abs(throttle) > 0) {
       for (let n = 0; n < 3; n++) {
@@ -628,14 +671,15 @@ async function run() {
     (dustGeometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
 
     const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    cameraLook.copy(jeep.position).add(new THREE.Vector3(0, cameraStyle === 'chase' ? 1.2 : 1.85, 0));
-    if (cameraStyle === 'chase') {
-      cameraGoal.copy(jeep.position).addScaledVector(forward, -5.2).add(new THREE.Vector3(1.8, 2.15, 0));
-    } else {
-      cameraGoal.copy(jeep.position).addScaledVector(forward, 0.4).add(new THREE.Vector3(0, 1.85, 0));
-    }
-    camera.position.lerp(cameraGoal, 1 - Math.exp(-4.2 * dt));
-    camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'chase' ? 3.0 : 20));
+    const right = new THREE.Vector3(-forward.z, 0, forward.x);
+    cameraLook.copy(jeep.position).add(new THREE.Vector3(0, cameraStyle === 'hood' ? 1.85 : 1.15, 0));
+    if (cameraStyle === 'chase') cameraGoal.copy(jeep.position).addScaledVector(forward, -6.6).addScaledVector(right, 2.5).add(new THREE.Vector3(0, 2.65, 0));
+    else if (cameraStyle === 'hood') cameraGoal.copy(jeep.position).addScaledVector(forward, .55).add(new THREE.Vector3(0, 1.95, 0));
+    else if (cameraStyle === 'side') cameraGoal.copy(jeep.position).addScaledVector(right, 7.5).add(new THREE.Vector3(0, 2.4, 0));
+    else cameraGoal.copy(jeep.position).add(new THREE.Vector3(0, 13.5, .02));
+    camera.up.set(0, cameraStyle === 'overhead' ? 0 : 1, cameraStyle === 'overhead' ? -1 : 0);
+    camera.position.lerp(cameraGoal, 1 - Math.exp(-(cameraStyle === 'overhead' ? 2.7 : 5.8) * dt));
+    camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'hood' ? 18 : cameraStyle === 'overhead' ? 0 : 2.7));
     camera.position.lerp(lastCamera, 0); lastCamera.copy(camera.position);
     contactShadow.position.set(jeep.position.x, jeep.position.y + .025, jeep.position.z);
     clouds.forEach((cloud, i) => cloud.position.set(jeep.position.x + cloudOffsets[i].x, cloudOffsets[i].y + 680 + (i % 5) * 145, jeep.position.z + cloudOffsets[i].z));
@@ -670,5 +714,6 @@ async function run() {
   frame();
   addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
   setInterval(() => worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z }), 350);
+  setInterval(() => { drawLocalMap(minimap, 1800); if (!mapOverlay.hidden) drawLocalMap(largeMap, mapRange); }, 250);
 }
 void run().catch(showFatalError);
