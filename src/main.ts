@@ -342,10 +342,10 @@ async function run() {
     const dt = Math.min(clock.getDelta(), 0.04);
     const throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
     const handbrake = keys.has('Space');
-    if (throttle !== 0) velocity += throttle * (throttle > 0 || velocity < 0 ? 8.5 : 16) * dt;
+    if (throttle !== 0) velocity += throttle * (throttle > 0 || velocity < 0 ? 4.6 : 9.5) * dt;
     else velocity *= Math.exp(-(handbrake ? 5.5 : 1.0) * dt);
     if (handbrake && throttle === 0) velocity *= Math.exp(-5 * dt);
-    velocity = THREE.MathUtils.clamp(velocity, -7, 34);
+    velocity = THREE.MathUtils.clamp(velocity, -5.5, 29);
     const steerInput = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
     steering = THREE.MathUtils.damp(steering, steerInput, 8, dt);
     yaw += steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 1.35) * Math.sign(velocity || 1) * dt;
