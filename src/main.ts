@@ -53,8 +53,8 @@ function showFatalError(error: unknown) {
 window.addEventListener('error', event => showFatalError(event.error || event.message));
 window.addEventListener('unhandledrejection', event => showFatalError(event.reason));
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#c3a48b');
-scene.fog = new THREE.FogExp2('#bd9678', 0.00007);
+scene.background = new THREE.Color('#c5b8a7');
+scene.fog = new THREE.FogExp2('#c5b8a7', 0.000045);
 const sky = new Sky();
 sky.scale.setScalar(120000);
 sky.material.uniforms.turbidity.value = 7.2;
@@ -150,7 +150,7 @@ const sandAlbedo = proceduralTexture('albedo');
 const sandNormal = proceduralTexture('normal');
 const sandRoughness = proceduralTexture('roughness');
 const sandAO = proceduralTexture('ao');
-const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#e8a17d', vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.94, metalness: 0 });
+const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#d9c2a8', vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.94, metalness: 0 });
 const realSandMaps = new THREE.TextureLoader();
 function applySandMap(file: string, assign: (texture: THREE.Texture) => void, color = false) {
   realSandMaps.load('/assets/' + file, texture => {
@@ -567,43 +567,40 @@ function ensureRiverEdgeInstances() {
 function placeRiverEdgeDetails() {
   ensureRiverEdgeInstances();
   const transform = new THREE.Object3D();
-  for (let z = -940; z <= 820; z += 20) {
-    if (Math.abs(z) < 54) continue;
-    const center = riverCenterAt(z), halfWidth = riverHalfWidthAt(z);
+  for (let along = -980; along <= 980; along += 20) {
+    if (Math.abs(along) < 54) continue;
+    const centerZ = riverCenterAt(along), halfWidth = riverHalfWidthAt(along);
     for (const side of [-1, 1]) {
       const rockSlots = side < 0 ? 2 : 3;
       for (let i = 0; i < rockSlots; i++) {
-        const noise = stableRiverNoise(z, side, i), along = (noise - .5) * 13;
+        const noise = stableRiverNoise(along, side, i), drift = (noise - .5) * 13;
         const offset = side < 0 ? 4 + noise * 19 : 7 + noise * 48;
-        const x = center + side * (halfWidth + offset), rz = z + along;
-        const key = 'rock:' + side + ':' + Math.round(rz / 7) + ':' + i;
+        const x = along + drift, z = centerZ + side * (halfWidth + offset);
+        const key = 'rock:' + side + ':' + Math.round(x / 7) + ':' + i;
         if (riverDetailKeys.has(key)) continue;
-        const ground = terrainHeight(x, rz);
+        const ground = terrainHeight(x, z);
         if (ground === undefined || riverRockCount >= 700) continue;
-        const size = .52 + stableRiverNoise(z, side, i + 11) * 1.25;
-        transform.position.set(x, ground + size * .32, rz);
+        const size = .52 + stableRiverNoise(along, side, i + 11) * 1.25;
+        transform.position.set(x, ground + size * .32, z);
         transform.rotation.set((noise - .5) * .24, noise * Math.PI * 2, (noise - .5) * .2);
         transform.scale.set(size * (.8 + noise * .34), size * (.38 + noise * .3), size * (.72 + noise * .5));
-        transform.updateMatrix();
-        riverRockInstances!.setMatrixAt(riverRockCount, transform.matrix);
-        const tint = new THREE.Color().setHSL(.095 + noise * .025, .24 + noise * .12, .39 + noise * .16);
-        riverRockInstances!.setColorAt(riverRockCount, tint);
+        transform.updateMatrix(); riverRockInstances!.setMatrixAt(riverRockCount, transform.matrix);
+        riverRockInstances!.setColorAt(riverRockCount, new THREE.Color().setHSL(.095 + noise * .025, .24 + noise * .12, .39 + noise * .16));
         riverRockCount++; riverDetailKeys.add(key);
       }
       for (let i = 0; i < 5; i++) {
-        const noise = stableRiverNoise(z, side, i + 23), along = (noise - .5) * 27;
+        const noise = stableRiverNoise(along, side, i + 23), drift = (noise - .5) * 27;
         const offset = side < 0 ? 2 + noise * 24 : 2 + noise * 42;
-        const x = center + side * (halfWidth + offset), rz = z + along;
-        const key = 'grass:' + side + ':' + Math.round(rz / 5) + ':' + i;
+        const x = along + drift, z = centerZ + side * (halfWidth + offset);
+        const key = 'grass:' + side + ':' + Math.round(x / 5) + ':' + i;
         if (riverDetailKeys.has(key)) continue;
-        const ground = terrainHeight(x, rz);
+        const ground = terrainHeight(x, z);
         if (ground === undefined || riverGrassCount >= 1800) continue;
-        const scale = .8 + stableRiverNoise(z, side, i + 37) * .9;
-        transform.position.set(x, ground - .015, rz);
+        const scale = .8 + stableRiverNoise(along, side, i + 37) * .9;
+        transform.position.set(x, ground - .015, z);
         transform.rotation.set(0, noise * Math.PI * 2, 0);
         transform.scale.set(scale, scale * (.8 + noise * .5), scale);
-        transform.updateMatrix();
-        riverGrassInstances!.setMatrixAt(riverGrassCount, transform.matrix);
+        transform.updateMatrix(); riverGrassInstances!.setMatrixAt(riverGrassCount, transform.matrix);
         riverGrassInstances!.setColorAt(riverGrassCount, new THREE.Color().setHSL(.19 + noise * .035, .32 + noise * .19, .29 + noise * .15));
         riverGrassCount++; riverDetailKeys.add(key);
       }
@@ -948,10 +945,10 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     const rock = THREE.MathUtils.clamp((slope - .04) * 2.6 + Math.max(0, heights[k] / 430) * .24, 0, .9);
     const wet = Math.exp(-Math.pow(wx / 95, 2)) * (Math.abs(wz) < 900 ? .22 : 0);
     const grain = Math.sin(wx * .11 + wz * .035) * .018;
-    const sandR = .76 + grain, sandG = .39 + grain * .7, sandB = .24 + grain * .45;
-    const rockR = .49 + grain, rockG = .27 + grain * .8, rockB = .20 + grain * .6;
+    const sandR = .63 + grain, sandG = .48 + grain * .7, sandB = .36 + grain * .45;
+    const rockR = .44 + grain, rockG = .35 + grain * .8, rockB = .28 + grain * .6;
     let r = THREE.MathUtils.lerp(sandR, rockR, rock), g = THREE.MathUtils.lerp(sandG, rockG, rock), b = THREE.MathUtils.lerp(sandB, rockB, rock);
-    r = THREE.MathUtils.lerp(r, .40, wet); g = THREE.MathUtils.lerp(g, .23, wet); b = THREE.MathUtils.lerp(b, .17, wet);
+    r = THREE.MathUtils.lerp(r, .38, wet); g = THREE.MathUtils.lerp(g, .32, wet); b = THREE.MathUtils.lerp(b, .27, wet);
     colors[k * 3] = r; colors[k * 3 + 1] = g; colors[k * 3 + 2] = b;
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -1203,7 +1200,7 @@ dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3
 dustGeometry.setAttribute('color', new THREE.BufferAttribute(dustColors, 3).setUsage(THREE.DynamicDrawUsage));
 const dust = new THREE.Points(dustGeometry, dustMaterial); dust.frustumCulled = false; scene.add(dust);
 let nextDustParticle = 0;
-let yaw = -1.5708, velocity = 0, steering = 0, spawnX = -650, spawnZ = 0, impactKick = 0, impactCooldown = 0, cameraStyle: 'chase' | 'hood' | 'side' | 'overhead' = 'chase';
+let yaw = 0, velocity = 0, steering = 0, spawnX = 0, spawnZ = 650, impactKick = 0, impactCooldown = 0, cameraStyle: 'chase' | 'hood' | 'side' | 'overhead' = 'chase';
 const keys = new Set<string>();
 let audioContext: AudioContext | undefined, engineOsc: OscillatorNode | undefined, engineWhine: OscillatorNode | undefined, engineGain: GainNode | undefined;
 function playImpactAudio(strength: number) {
@@ -1299,11 +1296,15 @@ async function run() {
     gltfLoader.setKTX2Loader(ktx2Loader);
   }
   addCityMainRoad();
-  void new RGBELoader().loadAsync('/assets/rogland_overcast_2k.hdr').then(environment => {
+  void new THREE.TextureLoader().loadAsync('https://tevy.dev/skies/desert-haze/v1/2k.jpg').then(environment => {
     environment.mapping = THREE.EquirectangularReflectionMapping;
+    environment.colorSpace = THREE.SRGBColorSpace;
     scene.environment = environment;
-    scene.environmentIntensity = 0.38;
-  }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
+    scene.background = environment;
+    scene.environmentIntensity = 0.42;
+    scene.remove(sky);
+    clouds.forEach(cloud => { cloud.visible = false; });
+  }).catch(error => console.warn('CC0 Desert Haze sky unavailable; retaining the local pale dusty sky:', error));
   void gltfLoader.loadAsync('/assets/cattail-shoreline-strip.glb').then(gltf => { cattailStripPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 shoreline plants unavailable:', error));
   void gltfLoader.loadAsync('/assets/cattail-clump.glb').then(gltf => { cattailClumpPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 cattail clumps unavailable:', error));
   void gltfLoader.loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); placeSettlementPalms(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
@@ -1315,6 +1316,7 @@ async function run() {
   void gltfLoader.loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
   void gltfLoader.loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
   void gltfLoader.loadAsync('https://tevy.dev/models/four-lane-city-road-12-m/v1/lod0.glb').then(gltf => { expressRoadPrototype = gltf.scene; buildExpressRoadSections(); }).catch(error => console.warn('CC0 express road GLB unavailable; retaining the 12 m generated road fallback:', error));
+  void gltfLoader.loadAsync('https://tevy.dev/models/guardrail-section/v1/lod2.glb').then(gltf => { guardrailPrototype = gltf.scene; buildGuardrails(); }).catch(error => console.warn('CC0 guardrail GLB unavailable:', error));
   void gltfLoader.loadAsync('https://tevy.dev/models/granite-boulder/v1/lod2.glb').then(gltf => { graniteBoulderPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 granite boulder GLB unavailable; retaining procedural river rocks:', error));
   void gltfLoader.loadAsync('https://tevy.dev/models/saguaro-cactus-giant/v1/lod2.glb').then(gltf => { saguaroPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 saguaro GLB unavailable; no cactus fallback is placed:', error));
   void gltfLoader.loadAsync('https://tevy.dev/models/red-sandstone-arch/v1/lod1.glb').then(gltf => { redSandstoneArchPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 sandstone arch GLB unavailable; no arch fallback is placed:', error));
@@ -1393,7 +1395,7 @@ async function run() {
       else velocity *= Math.exp(-(handbrake ? 5.5 : 1.0) * fixedStep);
       if (handbrake && throttle === 0) velocity *= Math.exp(-5 * fixedStep);
       velocity = THREE.MathUtils.clamp(velocity, -activeVehicleSpec.reverseSpeed, activeVehicleSpec.maxSpeed);
-      const inRiver = Math.abs(jeep.position.x - riverCenterAt(jeep.position.z)) < riverHalfWidthAt(jeep.position.z);
+      const inRiver = Math.abs(jeep.position.z - riverCenterAt(jeep.position.x)) < riverHalfWidthAt(jeep.position.x);
       if (inRiver) velocity *= Math.exp(-.22 * fixedStep);
       steering = THREE.MathUtils.damp(steering, steerInput, 8, fixedStep);
       yaw += steering * activeVehicleSpec.steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 0.78) * Math.sign(velocity || 1) * fixedStep;
