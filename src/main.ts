@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { PostProcessing } from 'three/webgpu';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
@@ -480,7 +482,7 @@ function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   const u = (distance - halfSpan) / (rampEnd - halfSpan), smooth = u * u * (3 - 2 * u);
   return THREE.MathUtils.lerp(bridgeDeckY, ground, smooth);
 }
-function riverSurfaceAt(z: number) { return z >= 420 ? 41.56 : 41.56 - (420 - z) * 0.018; }
+function riverSurfaceAt(z: number) { return z >= 10 ? 41.56 : 34.5 - (10 - z) * 0.018; }
 function createRiverFlowTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
@@ -514,7 +516,7 @@ function buildCityInfrastructure() {
   if (!terrainReady) return;
   if (!cityInfrastructureBuilt) {
     const bridgeBase = terrainHeight(0, 0) ?? 20;
-    bridgeDeckY = Math.max(bridgeBase + 8, riverSurfaceAt(0) + 4.5);
+    bridgeDeckY = Math.max(bridgeBase + 8, 41.56 + 4.5);
     const roadSegments = 160, roadPositions = new Float32Array((roadSegments + 1) * 2 * 3), roadIndices: number[] = [];
     for (let i = 0; i <= roadSegments; i++) {
       const x = -1000 + i * 2000 / roadSegments, roadY = bridgeSurfaceHeight(x, 0) ?? terrainHeight(x, 0) ?? 0;
@@ -524,24 +526,29 @@ function buildCityInfrastructure() {
     const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.BufferAttribute(roadPositions, 3)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
     const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road);
     riverFlowTexture = createRiverFlowTexture();
-    const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [], waterRows = 272;
-    for (let i = 0; i <= waterRows; i++) {
-      const z = 820 - i * 1820 / waterRows, y = riverSurfaceAt(z), center = 5 * Math.sin((z - 420) * .0015) + 1.8 * Math.sin((z - 420) * .005), halfWidth = 24 + 2 * Math.sin(z * .003);
-      waterPositions.push(center - halfWidth, y, z, center + halfWidth, y, z); waterUvs.push(0, i / waterRows, 2.6, i / waterRows);
-      if (i) { const k = i * 2; waterIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+    const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [];
+    const waterSections: [number, number, number][] = [[820, 22.5, 120], [9.5, -1000, 152]];
+    for (const [startZ, endZ, waterRows] of waterSections) {
+      const baseVertex = waterPositions.length / 3;
+      for (let i = 0; i <= waterRows; i++) {
+        const z = startZ + (endZ - startZ) * i / waterRows, y = riverSurfaceAt(z), center = 5 * Math.sin((z - 10) * .0015) + 1.8 * Math.sin((z - 10) * .005), halfWidth = 24 + 2 * Math.sin(z * .003);
+        waterPositions.push(center - halfWidth, y, z, center + halfWidth, y, z); waterUvs.push(0, i / waterRows, 2.6, i / waterRows);
+        if (i) { const k = baseVertex + i * 2; waterIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+      }
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
     riverSurfaceGeometry = waterGeometry;
     const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#7eaeb4', map: riverFlowTexture, roughness: .13, metalness: .08, transparent: true, opacity: .96, side: THREE.DoubleSide, clearcoat: .9, clearcoatRoughness: .08 })); water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
-    const bed = terrainHeight(0, 420) ?? 30, damHeight = 28;
-    const dam = new THREE.Group(); dam.position.set(0, bed + damHeight / 2, 420);
+    const bed = terrainHeight(0, 16) ?? 30, damHeight = 22;
+    const dam = new THREE.Group(); dam.position.set(0, bed + damHeight / 2, 16);
     const concrete = new THREE.MeshStandardMaterial({ color: '#777d7c', roughness: .9 });
     const wall = new THREE.Mesh(new THREE.BoxGeometry(94, damHeight, 13), concrete); wall.castShadow = true; wall.receiveShadow = true; dam.add(wall);
     const spillwayMat = new THREE.MeshStandardMaterial({ color: '#4c5555', roughness: .8 });
     for (let g = -3; g <= 3; g++) { const gate = new THREE.Mesh(new THREE.BoxGeometry(5.5, 18, 1.2), spillwayMat); gate.position.set(g * 10, 1, 7.2); dam.add(gate); }
     scene.add(dam);
     const fallsMat = new THREE.MeshPhysicalMaterial({ color: '#a9d9dc', map: riverFlowTexture, transparent: true, opacity: .84, roughness: .12, metalness: .02, side: THREE.DoubleSide, clearcoat: .55 });
-    const falls = new THREE.Mesh(new THREE.PlaneGeometry(68, 13), fallsMat); falls.position.set(0, 47.5, 411); falls.receiveShadow = true; scene.add(falls);
+    const fallHeight = 41.56 - riverSurfaceAt(9.5);
+    const falls = new THREE.Mesh(new THREE.PlaneGeometry(68, fallHeight), fallsMat); falls.position.set(0, (41.56 + riverSurfaceAt(9.5)) * .5, 9.45); falls.receiveShadow = true; scene.add(falls);
     cityInfrastructureBuilt = true;
   }
   if (bridgePrototype && !cityBridgeBuilt) {
@@ -953,22 +960,27 @@ async function run() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     mode.textContent = 'WEBGL2';
   }
+  const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  if (renderer instanceof THREE.WebGLRenderer) {
+    const ktx2Loader = new KTX2Loader().setTranscoderPath('/assets/basis/').detectSupport(renderer);
+    gltfLoader.setKTX2Loader(ktx2Loader);
+  }
   addCityMainRoad();
   void new RGBELoader().loadAsync('/assets/rogland_overcast_2k.hdr').then(environment => {
     environment.mapping = THREE.EquirectangularReflectionMapping;
     scene.environment = environment;
     scene.environmentIntensity = 0.65;
   }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
-  void new GLTFLoader().loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); placeSettlementPalms(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
-  void new GLTFLoader().loadAsync('/assets/date-palm-tree.glb').then(gltf => { datePalmPrototype = gltf.scene; placeSettlementPalms(); }).catch(error => console.warn('CC0 date-palm model unavailable; mapped acacia trees remain:', error));
-  void new GLTFLoader().loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
-  void new GLTFLoader().loadAsync('/assets/desert-adobe-house.glb').then(gltf => { adobeHousePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 desert adobe house model unavailable:', error));
-  void new GLTFLoader().loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
-  void new GLTFLoader().loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
-  void new GLTFLoader().loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
-  void new GLTFLoader().loadAsync('/assets/steel-truss-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
+  void gltfLoader.loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); placeSettlementPalms(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
+  void gltfLoader.loadAsync('/assets/date-palm-tree.glb').then(gltf => { datePalmPrototype = gltf.scene; placeSettlementPalms(); }).catch(error => console.warn('CC0 date-palm model unavailable; mapped acacia trees remain:', error));
+  void gltfLoader.loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
+  void gltfLoader.loadAsync('/assets/desert-adobe-house.glb').then(gltf => { adobeHousePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 desert adobe house model unavailable:', error));
+  void gltfLoader.loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
+  void gltfLoader.loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
+  void gltfLoader.loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
+  void gltfLoader.loadAsync('/assets/steel-truss-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
   vehicleSpecs.forEach(spec => {
-    void new GLTFLoader().loadAsync('/assets/' + spec.file).then(gltf => {
+    void gltfLoader.loadAsync('/assets/' + spec.file).then(gltf => {
       const bounds = new THREE.Box3().setFromObject(gltf.scene);
       const wheelNames: string[] = [], steerNames: string[] = [];
       gltf.scene.traverse(object => {
