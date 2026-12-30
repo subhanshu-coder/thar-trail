@@ -7,12 +7,14 @@
 - [Off-Road 4x4](https://tevy.dev/models/offroad-4x4) by tevy — 4.2 m boxy two-door 4×4 GLB with named wheel and steering pivots; CC0 1.0. First selectable playable vehicle.
 - [Dune Buggy](https://tevy.dev/models/dune-buggy) by tevy — 3.8 m open-frame vehicle GLB with named wheel and steering pivots; CC0 1.0. Selectable playable vehicle.
 - [Crew-Cab Pickup](https://tevy.dev/models/pickup-truck) by tevy — 5.3 m four-door pickup GLB with named wheel and steering pivots; CC0 1.0. Selectable playable vehicle.
+- [Armoured Scrap Truck](https://tevy.dev/models/armoured-scrap-truck) by tevy — 6.65 m armoured pickup GLB with four named wheel pivots; CC0 1.0. Selectable playable vehicle.
+- [Military Utility Vehicle](https://tevy.dev/models/military-utility-vehicle) by tevy — 5.42 m four-door utility 4×4 GLB with four named wheel pivots and steering pivots; CC0 1.0. Selectable playable vehicle.
 - [Savanna Acacia Tree](https://mint.gg/free-3d-models/savanna-acacia-tree) — realistic textured GLB; CC0 1.0. Used for procedural city landscaping; species is not claimed to be a local botanical match.
 - [Date Palm Tree](https://mint.gg/free-3d-models/date-palm-tree) — realistic textured GLB; CC0 1.0.
 - [Indian House](https://mint.gg/free-3d-models/indian-house) — textured house GLB; CC0 1.0.
 - [Desert Adobe House](https://mint.gg/free-3d-models/desert-adobe-house) — textured adobe house GLB; CC0 1.0.
 - [Indian Haveli Mansion](https://mint.gg/free-3d-models/indian-haveli-mansion) — sandstone haveli GLB; CC0 1.0.
-- [Stone Arch Bridge](https://mint.gg/free-3d-models/stone-arch-bridge) — realistic textured GLB; CC0 1.0.
+- [Steel Truss Bridge](https://tevy.dev/models/steel-truss-bridge) by tevy — 55 m two-lane through-truss bridge GLB, scaled to a 92 m crossing in the fictional river city; CC0 1.0.
 - [Maratha Hill Fort](https://mint.gg/free-3d-models/maratha-hill-fort) — textured 3D hill fort; CC0 1.0.
 - [Red Fort](https://mint.gg/free-3d-models/red-fort) — textured sandstone fort gate GLB; CC0 1.0. Used as a fictional city landmark, not as a claim that this is the real Delhi monument.
 
