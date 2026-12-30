@@ -16,11 +16,11 @@ Click the game canvas before driving so it receives keyboard input.
 
 ## Current implementation
 
-- Vite + TypeScript, Three.js WebGPU renderer with WebGL2 fallback.
+- Vite + TypeScript, Three.js WebGL2 default renderer, with WebGPU available using `?renderer=webgpu`.
 - Local streamed Copernicus GLO-30 elevation tiles, converted at build time into metre-scaled terrain. The terrain worker loads and unloads tiles around the jeep.
 - A CC0 open-top off-road 4×4 GLB with embedded PBR textures, scaled as the game jeep. It is a static visual mesh: its wheels do not steer or articulate.
 - 120 Hz fixed-step custom vehicle updates on the main thread, four terrain height samples, spring-damper wheel travel, body pitch/roll, basic keyboard driving, chase/hood views, HUD, and synthesized engine tone.
-- Subdivided terrain with wind-aligned procedural dune ridges and matching procedural height detail. Tyres lay persistent shallow ruts into the local sand mesh and height sampler.
+- Subdivided terrain with wind-aligned procedural dune ridges. Build-time OpenStreetMap import draws mapped road centerlines as terrain-following road strips and mapped building footprints as simple extrusions. Tyres lay persistent shallow ruts only on soil/off-road and mapped unpaved surfaces; mapped paved roads are excluded.
 - CC0 Poly Haven Sand 01 diffuse, OpenGL normal, roughness, and AO maps; CC0 Poly Haven Rogland Overcast HDRI for environment lighting; physical daylight sky; soft shadow maps; ACES tone mapping.
 - WebGPU screen-space motion blur and raymarched god rays. The WebGL2 fallback renders without these WebGPU post-processing effects.
 - A simple GPU-drawn dust point trail while accelerating.
@@ -28,7 +28,7 @@ Click the game canvas before driving so it receives keyboard input.
 ## Still missing
 
 - Rapier, physics on a Web Worker, complete suspension/contact simulation, tyre slip, surface-dependent grip and rolling resistance, damage, winch, pressure controls, and digging/stuck behaviour.
-- OSM roads, buildings, land use, road flattening, and road material classification.
+- OSM coverage varies and does not guarantee every road, building, tree, or animal. OSM landuse/camp/historic/windmill features are imported but not yet rendered as detailed landmarks; mapped tree nodes and animals are not yet represented. Roads are terrain-following but are not flattened into the DEM.
 - Full sand deformation beyond shallow persistent ruts; wind/weather-dependent particle simulation and layered audio.
 - Cascaded shadows, screen-space AO, heat haze, bloom, a color-grading LUT, and performance presets.
 - Five vehicle handling variants and a garage, landmarks, vegetation, wildlife, checkpoint/rally and dune-climb modes, minimap, gamepad, pause/settings, and optimization.
