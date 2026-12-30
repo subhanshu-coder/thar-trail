@@ -217,7 +217,7 @@ function drawLocalMap(target: HTMLCanvasElement, range: number) {
     if (road.maxX < jeep.position.x - range || road.minX > jeep.position.x + range || road.maxZ < jeep.position.z - range || road.minZ > jeep.position.z + range) continue;
     ctx.beginPath(); road.points.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
     ctx.strokeStyle = hardRoad(road.surface, road.highway) ? '#777b78' : '#b69a6b';
-    ctx.lineWidth = Math.max(2.2, road.width * .8); ctx.stroke();
+    ctx.lineWidth = Math.max(12, road.width * 1.5); ctx.stroke();
   }
   ctx.restore();
   ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(-yaw);
@@ -273,7 +273,7 @@ function loadOsmMap() {
 }
 const rutDepths = new Map<string, number>();
 const rutCellSize = 1;
-const rutStampCapacity = 20000;
+const rutStampCapacity = 12000;
 const rutStampGeometry = new THREE.PlaneGeometry(.78, .92); rutStampGeometry.rotateX(-Math.PI / 2);
 const rutStampMaterial = new THREE.MeshStandardMaterial({ color: '#55402c', roughness: 1, transparent: true, opacity: .58, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
 const rutStamps = new THREE.InstancedMesh(rutStampGeometry, rutStampMaterial, rutStampCapacity);
