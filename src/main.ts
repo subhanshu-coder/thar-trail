@@ -604,8 +604,8 @@ function placeRiverEdgeDetails() {
       }
     }
   }
-  riverRockInstances!.count = riverRockCount; riverRockInstances!.instanceMatrix.needsUpdate = true; riverRockInstances!.computeBoundingSphere();
-  riverGrassInstances!.count = riverGrassCount; riverGrassInstances!.instanceMatrix.needsUpdate = true; riverGrassInstances!.computeBoundingSphere();
+  riverRockInstances!.count = riverRockCount; riverRockInstances!.instanceMatrix.needsUpdate = true; if (riverRockInstances!.instanceColor) riverRockInstances!.instanceColor.needsUpdate = true; riverRockInstances!.computeBoundingSphere();
+  riverGrassInstances!.count = riverGrassCount; riverGrassInstances!.instanceMatrix.needsUpdate = true; if (riverGrassInstances!.instanceColor) riverGrassInstances!.instanceColor.needsUpdate = true; riverGrassInstances!.computeBoundingSphere();
 }
 function createRiverFlowTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512;
