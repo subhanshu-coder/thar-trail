@@ -279,8 +279,8 @@ function buildCustomSettlement() {
   const houseBox = new THREE.Box3().setFromObject(housePrototype), adobeBox = new THREE.Box3().setFromObject(adobeHousePrototype), haveliBox = new THREE.Box3().setFromObject(haveliPrototype);
   const models = [{ template: housePrototype, box: houseBox }, { template: adobeHousePrototype, box: adobeBox }, { template: haveliPrototype, box: haveliBox }];
   const built = [];
-  for (let row = 0; row < 17; row++) for (const side of [-1, 1]) {
-    const x = -384 + row * 48 + side * 4, z = side * 38;
+  for (let row = 0; row < 19; row++) for (const side of [-1, 1]) {
+    const x = -432 + row * 48 + side * 4, z = side * 38;
     if (Math.abs(x) < 74 && Math.abs(z) < 100) continue;
     const modelIndex = (row + (side > 0 ? 1 : 0)) % models.length, item = models[modelIndex];
     const scale = modelIndex === 2 ? 3.1 : modelIndex === 1 ? 2.85 : 2.9;
