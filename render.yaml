@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: thar-trail
+    name: thar-trail-phase1
     runtime: static
-    buildCommand: echo "Publishing the Thar Trail driving preview"
-    staticPublishPath: .
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
