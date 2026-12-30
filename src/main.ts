@@ -331,7 +331,8 @@ async function run() {
     camera.position.lerp(cameraGoal, 1 - Math.exp(-4.2 * dt));
     camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'chase' ? 9 : 20));
     camera.position.lerp(lastCamera, 0); lastCamera.copy(camera.position);
-    contactShadow.position.set(jeep.position.x, jeep.position.y + .025, jeep.position.z);\n
+    contactShadow.position.set(jeep.position.x, jeep.position.y + .025, jeep.position.z);
+
     if (audioContext && engineOsc && engineWhine && engineGain) {
       const rpmNow = 850 + Math.abs(velocity) * 150 + (throttle ? 650 : 0);
       engineOsc.frequency.setTargetAtTime(34 + rpmNow / 58, audioContext.currentTime, .04);
