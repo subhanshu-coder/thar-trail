@@ -18,9 +18,9 @@ Click the game canvas before driving so it receives keyboard input. Click the co
 
 - Vite + TypeScript, Three.js WebGL2 default renderer, with WebGPU available using `?renderer=webgpu`.
 - Local streamed Copernicus GLO-30 elevation tiles, converted at build time into metre-scaled terrain. The terrain worker loads and unloads tiles around the jeep.
-- A CC0 open-top off-road 4×4 GLB with embedded PBR textures, with visible procedural wheel assemblies that steer, articulate, spin, and show tread blocks.
-- 120 Hz fixed-step custom vehicle updates on the main thread, four terrain height samples, spring-damper wheel travel, body pitch/roll, basic keyboard driving, chase/hood views, HUD, and synthesized engine tone.
-- Terrain mesh density is kept at DEM resolution to reduce frame cost. Build-time OpenStreetMap import draws mapped roads and building footprints. The clickable local map shows nearby OSM roads and the jeep heading. Tyres lay persistent ruts and visible wheel stamps on soil/off-road and mapped unpaved surfaces; mapped paved roads are excluded.
+- A CC0 open-top off-road 4×4 GLB with embedded PBR textures. Static wheel meshes are filtered before enabling a single four-corner animated wheel set with steering, suspension travel, rotation, and tread blocks.
+- 120 Hz fixed-step custom vehicle updates on the main thread, four terrain height samples, spring-damper wheel travel, body pitch/roll, building-footprint collision with a rebound, body kick, and impact sound, plus keyboard driving, four cameras, HUD, and synthesized engine tone.
+- Terrain mesh density is kept at DEM resolution to reduce frame cost. Build-time OpenStreetMap import draws terrain-following mapped roads with PBR dirt surface maps and mapped building footprints with varied sandstone, doors, and windows. Building footprints block the vehicle. The clickable local map shows nearby OSM roads and jeep heading. Tyres lay shallow ruts and visible overlapping wheel stamps on soil/off-road and mapped unpaved surfaces; mapped paved roads are excluded. Vehicle motion is held until terrain data is available, and the terrain worker loads new tiles before removing old ones.
 - CC0 Poly Haven Sand 01 diffuse, OpenGL normal, roughness, and AO maps; CC0 Poly Haven Rogland Overcast HDRI for environment lighting; physical daylight sky; soft shadow maps; ACES tone mapping.
 - WebGPU screen-space motion blur and raymarched god rays. The WebGL2 fallback renders without these WebGPU post-processing effects.
 - A simple GPU-drawn dust point trail while accelerating.
@@ -28,13 +28,13 @@ Click the game canvas before driving so it receives keyboard input. Click the co
 ## Still missing
 
 - Rapier, physics on a Web Worker, complete suspension/contact simulation, tyre slip, surface-dependent grip and rolling resistance, damage, winch, pressure controls, and digging/stuck behaviour.
-- OSM coverage varies and does not guarantee every road, building, tree, or animal. OSM landuse/camp/historic/windmill features are imported but not yet rendered as detailed landmarks; mapped tree nodes and animals are not yet represented. Roads are terrain-following but are not flattened into the DEM.
+- OSM coverage varies and does not guarantee every road, building, or tree. The realistic CC0 acacia model appears only at mapped OSM tree nodes and tree rows; it is not a species-verified khejri model. Animal models and detailed Jaisalmer Fort/Kuldhara landmark meshes are still missing. Mapped roads are terrain-following but are not flattened into the DEM.
 - Full sand deformation beyond shallow persistent ruts; wind/weather-dependent particle simulation and layered audio.
 - Cascaded shadows, screen-space AO, heat haze, bloom, a color-grading LUT, and performance presets.
 - Five vehicle handling variants and a garage, landmarks, vegetation, wildlife, checkpoint/rally and dune-climb modes, minimap, gamepad, pause/settings, and optimization.
 - Verified 60 FPS at 1080p on a mid-range laptop.
 
-The current result is still a prototype and has not been proven photorealistic. The HDRI and terrain maps are real CC0 assets, but not every visual effect from the request is present. The car's visual model and physics model are not yet integrated at the wheel level.
+The current result is still a prototype and has not been proven photorealistic or measured at the 60 FPS target. The collision and wheel work improves the driving loop, but the vehicle remains a generic CC0 off-road model, and OSM buildings are footprint-based extrusions rather than surveyed photogrammetry.
 
 ## Development
 
