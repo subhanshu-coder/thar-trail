@@ -15,7 +15,8 @@
 - [Desert Adobe House](https://mint.gg/free-3d-models/desert-adobe-house) — textured adobe house GLB; CC0 1.0.
 - [Indian Haveli Mansion](https://mint.gg/free-3d-models/indian-haveli-mansion) — sandstone haveli GLB; CC0 1.0.
 - [Stone Arch Bridge](https://tevy.dev/models/stone-arch-bridge) by tevy — three-arch granite road bridge, scaled to a 68 m crossing; CC0 1.0.
-- [Four-Lane City Road Section](https://tevy.dev/models/four-lane-city-road-12-m) by tevy — repeated 16 × 12 m worn-asphalt sections with lane markings and gutters; CC0 1.0.
+- Highway pavement and markings — original procedural road geometry and texture: two lanes, double yellow center lines, white edge lines, and a curved hill-climb connector.
+- [Asphalt Highway Road Segment with Yellow Markings](https://www.cgtrader.com/3d-models/exterior/street-exterior/asphalt-highway-road-segment-with-yellow-markings) by 3dmi — visual reference only; paid CGTrader model not included.
 - [Guardrail Section](https://tevy.dev/models/guardrail-section) by tevy — LOD2 galvanized roadside barrier, repeated along both highway shoulders; CC0 1.0.
 - [Desert Haze](https://tevy.dev/skies/desert-haze) by tevy — 2K Ultra HDR desert sky used for lighting and background; CC0 1.0.
 - [Granite Boulder](https://tevy.dev/models/granite-boulder) by tevy — LOD2 roadside boulder model, placed along river banks; CC0 1.0.
