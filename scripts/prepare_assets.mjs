@@ -1,0 +1,34 @@
+import { mkdir, writeFile, stat } from 'node:fs/promises';
+import path from 'node:path';
+
+const outDir = path.resolve('public/assets');
+await mkdir(outDir, { recursive: true });
+
+const files = [
+  {
+    name: 'rogland_overcast_2k.hdr',
+    url: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/rogland_overcast_2k.hdr',
+    signature: Buffer.from('#?RADIANCE')
+  },
+  {
+    name: 'off-road-4x4-vehicle.glb',
+    url: 'https://mint.gg/free-3d-models/download/off-road-4x4-vehicle.glb',
+    signature: Buffer.from('glTF')
+  }
+];
+
+for (const asset of files) {
+  const target = path.join(outDir, asset.name);
+  try {
+    const response = await fetch(asset.url, { redirect: 'follow' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length < 12 || !bytes.subarray(0, asset.signature.length).equals(asset.signature)) {
+      throw new Error(`unexpected file returned (${response.headers.get('content-type') || 'unknown content type'})`);
+    }
+    await writeFile(target, bytes);
+    console.log(`Prepared ${asset.name} (${(bytes.length / 1024 / 1024).toFixed(1)} MiB)`);
+  } catch (error) {
+    console.warn(`Asset unavailable: ${asset.name}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
