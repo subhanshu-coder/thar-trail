@@ -16,7 +16,13 @@ type TerrainTile = TileMessage & { samples: Float32Array };
 const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `<canvas id="view"></canvas>
   <div class="hud top"><div class="brand"><span>FICTIONAL MOUNTAIN VALLEY</span><b>RIDGELINE DRIVE</b><small>RIVER CITY · FREE ROAM</small></div><div class="status-stack"><div id="status" class="status">GENERATING CUSTOM MOUNTAIN CITY…</div><div id="cameraMode" class="status mode">CHASE CAMERA · C TO CHANGE</div></div></div>
-  <div class="hud vehicle-hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear"><b id="gear">N</b><small>GEAR</small></div><div class="rpm"><div>ENGINE RPM <span id="rpm">850</span></div><div class="rpm-track"><i id="rpmBar"></i></div></div><div class="vehicle-name">4×4 DESERT JEEP</div></div>
+  <div class="hud vehicle-hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear"><b id="gear">N</b><small>GEAR</small></div><div class="rpm"><div>ENGINE RPM <span id="rpm">850</span></div><div class="rpm-track"><i id="rpmBar"></i></div></div><label class="vehicle-name">DRIVE VEHICLE
+    <select id="vehicleSelect" class="vehicle-select" aria-label="Choose a vehicle">
+      <option value="offroad-4x4">TRAIL 4×4</option>
+      <option value="dune-buggy">DUNE BUGGY</option>
+      <option value="pickup-truck">PICKUP TRUCK</option>
+    </select>
+  </label></div>
   <div class="hud bottom"><div class="location">RIVER BRIDGE · MAIN STREET<div>CUSTOM CITY · MOUNTAIN VALLEY</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>1</b> chase &nbsp; <b>2</b> hood &nbsp; <b>3</b> side &nbsp; <b>4</b> overhead &nbsp; <b>C</b> cycle &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>
   <button id="mapToggle" class="map-toggle" type="button" aria-label="Expand local driving map"><canvas id="miniMap" width="440" height="280"></canvas><span>CITY MAP · CLICK TO EXPAND</span></button>
   <div id="mapOverlay" class="map-overlay" hidden><section class="map-panel"><header><b>CUSTOM CITY ROAD MAP</b><div><button id="mapZoomOut" type="button">−</button><button id="mapZoomIn" type="button">+</button><button id="mapClose" type="button">CLOSE</button></div></header><canvas id="largeMap" width="1000" height="700"></canvas><small>Main Street · centered on jeep · heading shown in gold</small></section></div>`;
@@ -27,6 +33,7 @@ const speedReadout = document.querySelector<HTMLSpanElement>('#speed')!;
 const gearReadout = document.querySelector<HTMLSpanElement>('#gear')!;
 const rpmReadout = document.querySelector<HTMLSpanElement>('#rpm')!;
 const rpmBar = document.querySelector<HTMLElement>('#rpmBar')!;
+const vehicleSelect = document.querySelector<HTMLSelectElement>('#vehicleSelect')!;
 const mode = document.querySelector<HTMLDivElement>('#renderMode')!;
 const minimap = document.querySelector<HTMLCanvasElement>('#miniMap')!;
 const largeMap = document.querySelector<HTMLCanvasElement>('#largeMap')!;
@@ -55,8 +62,8 @@ sunVector.setFromSphericalCoords(1, THREE.MathUtils.degToRad(48), THREE.MathUtil
 sky.material.uniforms.sunPosition.value.copy(sunVector);
 scene.add(sky);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.5, 35000);
-scene.add(new THREE.HemisphereLight(0xffe5c5, 0x695343, 1.35));
-const sun = new THREE.DirectionalLight(0xffebce, 3.1);
+scene.add(new THREE.HemisphereLight(0xffe5c5, 0x695343, 0.9));
+const sun = new THREE.DirectionalLight(0xffebce, 2.25);
 sun.position.copy(sunVector.clone().multiplyScalar(5000));
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -176,7 +183,7 @@ let customWorldReady = false;
 function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
   const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
   const right: [number, number] = [-forward[1], forward[0]];
-  const halfWidth = .92, halfLength = 1.65;
+  const halfWidth = vehicleHalfWidth, halfLength = vehicleHalfLength;
   const car: [number, number][] = [
     [x + forward[0] * halfLength - right[0] * halfWidth, z + forward[1] * halfLength - right[1] * halfWidth],
     [x + forward[0] * halfLength + right[0] * halfWidth, z + forward[1] * halfLength + right[1] * halfWidth],
@@ -185,7 +192,7 @@ function vehicleCollisionPush(x: number, z: number, heading: number): { x: numbe
   ];
   let best: { x: number; z: number } | undefined, bestOverlap = Infinity;
   for (const building of buildingSolids) {
-    if (building.maxX < x - 2.1 || building.minX > x + 2.1 || building.maxZ < z - 2.1 || building.minZ > z + 2.1) continue;
+    if (building.maxX < x - vehicleHalfLength - 0.5 || building.minX > x + vehicleHalfLength + 0.5 || building.maxZ < z - vehicleHalfLength - 0.5 || building.minZ > z + vehicleHalfLength + 0.5) continue;
     const axes: [number, number][] = [forward, right];
     for (let i = 0; i < building.points.length; i++) {
       const a = building.points[i], b = building.points[(i + 1) % building.points.length], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
@@ -284,7 +291,7 @@ function buildCustomSettlement() {
     if (Math.abs(x) < 74 && Math.abs(z) < 100) continue;
     const modelIndex = (row + (side > 0 ? 1 : 0)) % models.length, item = models[modelIndex];
     const size = item.box.getSize(new THREE.Vector3());
-    const targetHeight = modelIndex === 2 ? 15 : modelIndex === 1 ? 10.5 : 12;
+    const targetHeight = modelIndex === 2 ? 10 : modelIndex === 1 ? 7.5 : 8.5;
     const scale = targetHeight / Math.max(.1, size.y), width = size.x * scale, depth = size.z * scale;
     const heights = [[0,0],[-width*.48,-depth*.48],[width*.48,-depth*.48],[width*.48,depth*.48],[-width*.48,depth*.48]]
       .map(([dx,dz]) => terrainHeight(x + dx, z + dz)).filter((v): v is number => v !== undefined);
@@ -518,7 +525,7 @@ function buildCityInfrastructure() {
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
     riverSurfaceGeometry = waterGeometry;
-    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#b7d5d3', map: riverFlowTexture, roughness: .16, metalness: .04, transparent: true, opacity: .94, side: THREE.DoubleSide, clearcoat: .82, clearcoatRoughness: .12 })); water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
+    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#7eaeb4', map: riverFlowTexture, roughness: .13, metalness: .08, transparent: true, opacity: .96, side: THREE.DoubleSide, clearcoat: .9, clearcoatRoughness: .08 })); water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
     const bed = terrainHeight(0, 420) ?? 30, damHeight = 28;
     const dam = new THREE.Group(); dam.position.set(0, bed + damHeight / 2, 420);
     const concrete = new THREE.MeshStandardMaterial({ color: '#777d7c', roughness: .9 });
@@ -671,11 +678,24 @@ for (const x of [-0.88, 0.88]) {
 }
 box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
 box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
-const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; travel: number; travelVelocity: number }[] = [];
-const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; front: boolean; radius: number; spin: number }[] = [];
+const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; baseY: number; travel: number; travelVelocity: number }[] = [];
+const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; baseY: number; index: number; radius: number; spin: number }[] = [];
 const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
 let riverFlowTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
+type VehicleId = 'offroad-4x4' | 'dune-buggy' | 'pickup-truck';
+type VehicleSpec = { id: VehicleId; label: string; file: string; length: number; acceleration: number; maxSpeed: number; reverseSpeed: number; steering: number };
+const vehicleSpecs: VehicleSpec[] = [
+  { id: 'offroad-4x4', label: 'RIGGED OFF-ROAD 4×4', file: 'offroad-4x4-rigged.glb', length: 4.2, acceleration: 4.6, maxSpeed: 29, reverseSpeed: 5.5, steering: 1 },
+  { id: 'dune-buggy', label: 'DUNE BUGGY', file: 'dune-buggy-rigged.glb', length: 3.8, acceleration: 6.6, maxSpeed: 32, reverseSpeed: 6, steering: 1.15 },
+  { id: 'pickup-truck', label: 'CREW CAB PICKUP', file: 'crew-cab-pickup.glb', length: 5.3, acceleration: 3.8, maxSpeed: 26, reverseSpeed: 4.8, steering: .78 }
+];
+const vehicleModelAssets = new Map<VehicleId, THREE.Object3D>();
+let requestedVehicleId: VehicleId = 'offroad-4x4';
+let currentVehicleNode: THREE.Object3D | undefined;
+let activeVehicleSpec = vehicleSpecs[0];
+let vehicleHalfWidth = .98, vehicleHalfLength = 1.65;
+let vehicleWheelRadius = .48;
 for (const z of [-1.16, 1.16]) for (const x of [-.84, .84]) {
   const pivot = new THREE.Group(); pivot.position.set(x, 0.54, z); body.add(pivot);
   const spin = new THREE.Group(); pivot.add(spin);
@@ -688,8 +708,87 @@ for (const z of [-1.16, 1.16]) for (const x of [-.84, .84]) {
     const a = i / 20 * Math.PI * 2, lug = new THREE.Mesh(new THREE.BoxGeometry(.30, .065, .11), tread);
     lug.position.set(0, .472 * Math.cos(a), .472 * Math.sin(a)); lug.rotation.x = a; spin.add(lug);
   }
-  wheels.push({ pivot, spin, tire, front: z < 0, x, z, travel: 0, travelVelocity: 0 });
+  wheels.push({ pivot, spin, tire, front: z < 0, x, z, baseY: 0.54, travel: 0, travelVelocity: 0 });
 }
+const blockoutParts = [...body.children];
+
+
+function activateVehicle(id: VehicleId) {
+  requestedVehicleId = id;
+  const spec = vehicleSpecs.find(item => item.id === id)!;
+  const prototype = vehicleModelAssets.get(id);
+  if (!prototype) {
+    vehicleSelect.value = id;
+    status.textContent = 'LOADING ' + spec.label;
+    return false;
+  }
+  const model = prototype.clone(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const horizontalLength = Math.max(size.x, size.z);
+  const scale = spec.length / Math.max(.1, horizontalLength);
+  model.scale.setScalar(scale);
+  model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+  model.rotation.y = Math.PI;
+  model.updateMatrixWorld(true);
+  model.traverse(object => {
+    if (object instanceof THREE.Mesh) {
+      object.castShadow = true; object.receiveShadow = true;
+      if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
+    }
+  });
+  if (currentVehicleNode) body.remove(currentVehicleNode);
+  blockoutParts.forEach(part => { part.visible = false; });
+  body.add(model);
+  body.updateMatrixWorld(true);
+  currentVehicleNode = model;
+  activeVehicleSpec = spec;
+  vehicleHalfWidth = Math.max(.9, size.x * scale * .5);
+  vehicleHalfLength = Math.max(1.6, size.z * scale * .5);
+  vehicleWheelRadius = Math.max(.32, Math.min(.62, size.y * scale * .21));
+  animatedModelWheels.length = 0;
+  animatedModelSteering.length = 0;
+  const pivotPositions = new Map<string, THREE.Vector3>();
+  model.traverse(object => {
+    const name = object.name.toLowerCase();
+    const wheel = name.match(/wheel[_\s-]*(fl|fr|rl|rr)/i);
+    if (wheel) {
+      const point = object.getWorldPosition(new THREE.Vector3());
+      body.worldToLocal(point);
+      const code = wheel[1].toLowerCase();
+      pivotPositions.set(code, point.clone());
+      animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: Math.max(.32, Math.min(.62, size.y * scale * .21)), spin: 0 });
+    }
+    const steer = name.match(/steer[_\s-]*(fl|fr)/i);
+    if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
+  });
+  const order = ['fl', 'fr', 'rl', 'rr'];
+  order.forEach((key, index) => {
+    const point = pivotPositions.get(key);
+    if (!point || !wheels[index]) return;
+    wheels[index].x = point.x; wheels[index].z = point.z; wheels[index].baseY = point.y;
+    wheels[index].pivot.position.set(point.x, point.y, point.z);
+    wheels[index].travel = 0; wheels[index].travelVelocity = 0;
+  });
+  vehicleSelect.value = id;
+  if (animatedModelWheels.length !== 4) {
+    status.textContent = spec.label + ' LOADED · WHEEL RIG CHECK ' + animatedModelWheels.length + '/4';
+    console.warn('Rigged vehicle did not expose four named wheel pivots', id, animatedModelWheels.map(w => w.object.name));
+  } else {
+    status.textContent = spec.label + ' READY · 4 MODEL WHEELS ANIMATED';
+    console.info('Active 3D vehicle:', spec.label, animatedModelWheels.map(w => w.object.name));
+  }
+  velocity = 0; steering = 0;
+  return true;
+}
+vehicleSelect.addEventListener('change', () => activateVehicle(vehicleSelect.value as VehicleId));
+document.addEventListener('keydown', event => {
+  if (event.code === 'KeyV' && !event.repeat) {
+    const index = vehicleSpecs.findIndex(spec => spec.id === requestedVehicleId);
+    activateVehicle(vehicleSpecs[(index + 1) % vehicleSpecs.length].id);
+  }
+});
 
 const dustCanvas = document.createElement('canvas'); dustCanvas.width = dustCanvas.height = 64;
 const dustCtx = dustCanvas.getContext('2d')!;
@@ -813,34 +912,16 @@ async function run() {
   void new GLTFLoader().loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 bridge model unavailable; the road still crosses the river:', error));
-  void new GLTFLoader().loadAsync('/assets/dune-buggy-rigged.glb').then(gltf => {
-    const vehicle = gltf.scene;
-    const bounds = new THREE.Box3().setFromObject(vehicle);
-    const size = bounds.getSize(new THREE.Vector3());
-    const center = bounds.getCenter(new THREE.Vector3());
-    const horizontalLength = Math.max(size.x, size.z);
-    const scale = 3.75 / horizontalLength;
-    vehicle.scale.setScalar(scale);
-    vehicle.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
-    vehicle.rotation.y = Math.PI;
-    vehicle.updateMatrixWorld(true);
-    vehicle.traverse(object => {
-      if (!(object instanceof THREE.Mesh)) return;
-      object.castShadow = true; object.receiveShadow = true;
-      if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
+  vehicleSpecs.forEach(spec => {
+    void new GLTFLoader().loadAsync('/assets/' + spec.file).then(gltf => {
+      vehicleModelAssets.set(spec.id, gltf.scene);
+      console.info('Prepared playable vehicle model:', spec.label, spec.file);
+      if (requestedVehicleId === spec.id) activateVehicle(spec.id);
+    }).catch(error => {
+      console.error('Playable vehicle model failed to load:', spec.label, error);
+      if (requestedVehicleId === spec.id) status.textContent = spec.label + ' ASSET FAILED · LOCAL DEMO BODY SHOWN';
     });
-    animatedModelWheels.length = 0; animatedModelSteering.length = 0;
-    vehicle.traverse(object => {
-      const name = object.name.toLowerCase();
-      const wheel = name.match(/wheel[_\s-]*(fl|fr|rl|rr)/i);
-      if (wheel) animatedModelWheels.push({ object, baseRotation: object.rotation.x, front: wheel[1].toLowerCase().startsWith('f'), radius: .49, spin: 0 });
-      const steer = name.match(/steer[_\s-]*(fl|fr)/i);
-      if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
-    });
-    for (const child of [...body.children]) child.visible = false;
-    body.add(vehicle);
-    console.info('Integrated CC0 buggy model loaded:', animatedModelWheels.map(w => w.object.name), 'wheel pivots and', animatedModelSteering.length, 'steering pivots');
-  }).catch(error => console.warn('CC0 3D 4x4 unavailable; retaining the local jeep blockout:', error));
+  });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
@@ -880,12 +961,12 @@ async function run() {
     const fixedStep = 1 / 120;
     physicsAccumulator += dt;
     while (physicsAccumulator >= fixedStep) {
-      if (throttle !== 0) velocity += throttle * (throttle > 0 || velocity < 0 ? 4.6 : 9.5) * fixedStep;
+      if (throttle !== 0) velocity += throttle * (throttle > 0 || velocity < 0 ? activeVehicleSpec.acceleration : 9.5) * fixedStep;
       else velocity *= Math.exp(-(handbrake ? 5.5 : 1.0) * fixedStep);
       if (handbrake && throttle === 0) velocity *= Math.exp(-5 * fixedStep);
-      velocity = THREE.MathUtils.clamp(velocity, -5.5, 29);
+      velocity = THREE.MathUtils.clamp(velocity, -activeVehicleSpec.reverseSpeed, activeVehicleSpec.maxSpeed);
       steering = THREE.MathUtils.damp(steering, steerInput, 8, fixedStep);
-      yaw += steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 0.78) * Math.sign(velocity || 1) * fixedStep;
+      yaw += steering * activeVehicleSpec.steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 0.78) * Math.sign(velocity || 1) * fixedStep;
       const nextX = jeep.position.x - Math.sin(yaw) * velocity * fixedStep;
       const nextZ = jeep.position.z - Math.cos(yaw) * velocity * fixedStep;
       if (bridgeSurfaceHeight(nextX, nextZ) === undefined) { velocity *= .72; }
@@ -925,22 +1006,23 @@ async function run() {
       wheel.pivot.position.y = 0.54 + wheel.travel;
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
       wheel.spin.rotation.x -= velocity * suspensionStep / 0.49;
+      wheel.pivot.position.y = wheel.baseY + wheel.travel;
     });
-    for (const wheel of animatedModelWheels) { wheel.spin -= velocity * dt / wheel.radius; wheel.object.rotation.x = wheel.baseRotation + wheel.spin; }
+    for (const wheel of animatedModelWheels) { wheel.spin -= velocity * dt / wheel.radius; wheel.object.rotation.x = wheel.baseRotation + wheel.spin; wheel.object.position.y = wheel.baseY + (wheels[wheel.index]?.travel || 0); }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
     if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * .085 % 1);
     if (riverSurfaceGeometry) {
       const positions = riverSurfaceGeometry.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < positions.count; i++) {
         const z = positions.getZ(i), x = positions.getX(i);
-        positions.setY(i, riverSurfaceAt(z) + Math.sin(z * .033 + clock.elapsedTime * 1.7 + x * .021) * .11 + Math.sin(z * .012 - clock.elapsedTime * .8) * .16);
+        positions.setY(i, riverSurfaceAt(z) + Math.sin(z * .033 + clock.elapsedTime * 1.7 + x * .021) * .24 + Math.sin(z * .012 - clock.elapsedTime * .8) * .34);
       }
       positions.needsUpdate = true;
       riverSurfaceGeometry.computeVertexNormals();
     }
     let safeChassisY = jeep.position.y;
     wheels.forEach((wheel, i) => {
-      const wheelOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y - .48;
+      const wheelOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y - vehicleWheelRadius;
       safeChassisY = Math.max(safeChassisY, groundHeights[i] - wheelOffset + .035);
     });
     safeChassisY = Math.max(safeChassisY, Math.max(...groundHeights) + .08);
