@@ -15,11 +15,11 @@ type TerrainTile = TileMessage & { samples: Float32Array };
 
 const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `<canvas id="view"></canvas>
-  <div class="hud top"><div class="brand"><span>RAJASTHAN · INDIA</span><b>THAR TRAIL</b><small>JAISALMER · OFF-ROAD TEST DRIVE</small></div><div class="status-stack"><div id="status" class="status">CONNECTING TO COPERNICUS GLO-30…</div><div id="cameraMode" class="status mode">CHASE CAMERA · C TO CHANGE</div></div></div>
+  <div class="hud top"><div class="brand"><span>FICTIONAL MOUNTAIN VALLEY</span><b>RIDGELINE DRIVE</b><small>RIVER CITY · FREE ROAM</small></div><div class="status-stack"><div id="status" class="status">CONNECTING TO COPERNICUS GLO-30…</div><div id="cameraMode" class="status mode">CHASE CAMERA · C TO CHANGE</div></div></div>
   <div class="hud vehicle-hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear"><b id="gear">N</b><small>GEAR</small></div><div class="rpm"><div>ENGINE RPM <span id="rpm">850</span></div><div class="rpm-track"><i id="rpmBar"></i></div></div><div class="vehicle-name">4×4 DESERT JEEP</div></div>
-  <div class="hud bottom"><div class="location">JAISALMER FORT<div>26°54′46.6″ N · 70°54′45.0″ E</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>1</b> chase &nbsp; <b>2</b> hood &nbsp; <b>3</b> side &nbsp; <b>4</b> overhead &nbsp; <b>C</b> cycle &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>
-  <button id="mapToggle" class="map-toggle" type="button" aria-label="Expand local driving map"><canvas id="miniMap" width="440" height="280"></canvas><span>LOCAL MAP · CLICK TO EXPAND</span></button>
-  <div id="mapOverlay" class="map-overlay" hidden><section class="map-panel"><header><b>JAISALMER LOCAL MAP</b><div><button id="mapZoomOut" type="button">−</button><button id="mapZoomIn" type="button">+</button><button id="mapClose" type="button">CLOSE</button></div></header><canvas id="largeMap" width="1000" height="700"></canvas><small>OSM roads · centered on jeep · wheel direction shown in gold</small></section></div>`;
+  <div class="hud bottom"><div class="location">RIVER BRIDGE · MAIN STREET<div>CUSTOM CITY · MOUNTAIN VALLEY</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>1</b> chase &nbsp; <b>2</b> hood &nbsp; <b>3</b> side &nbsp; <b>4</b> overhead &nbsp; <b>C</b> cycle &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>
+  <button id="mapToggle" class="map-toggle" type="button" aria-label="Expand local driving map"><canvas id="miniMap" width="440" height="280"></canvas><span>CITY MAP · CLICK TO EXPAND</span></button>
+  <div id="mapOverlay" class="map-overlay" hidden><section class="map-panel"><header><b>CUSTOM CITY ROAD MAP</b><div><button id="mapZoomOut" type="button">−</button><button id="mapZoomIn" type="button">+</button><button id="mapClose" type="button">CLOSE</button></div></header><canvas id="largeMap" width="1000" height="700"></canvas><small>Main Street · centered on jeep · heading shown in gold</small></section></div>`;
 
 const status = document.querySelector<HTMLDivElement>('#status')!;
 const cameraMode = document.querySelector<HTMLDivElement>('#cameraMode')!;
@@ -155,25 +155,24 @@ applySandMap('sand_01_nor_gl_1k.jpg', texture => { terrainMaterial.normalMap = t
 applySandMap('sand_01_rough_1k.jpg', texture => { terrainMaterial.roughnessMap = texture; });
 applySandMap('sand_01_ao_1k.jpg', texture => { terrainMaterial.aoMap = texture; });
 const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
-function duneDetail(x: number, z: number): number {
-  const warp = Math.sin(x * 0.0018 + Math.sin(z * 0.0011) * 1.4) * 34;
-  const ridge = Math.sin((z + warp) * 0.026) * 2.35;
-  const crossWind = Math.sin(x * 0.018 + z * 0.009 + Math.sin(z * 0.004) * 1.8) * 0.48;
-  const ripple = Math.sin(x * 0.11 + z * 0.035) * 0.13;
-  return ridge + crossWind + ripple;
+function surfaceDetail(x: number, z: number): number {
+  const warped = x + Math.sin(z * 0.0017) * 31;
+  const rock = Math.sin(warped * 0.008 + Math.sin(z * 0.006) * 1.3) * 1.05;
+  const shoulder = Math.sin(x * 0.021 + z * 0.014) * 0.32;
+  return rock + shoulder;
 }
 type OSMRoad = { points: [number, number][]; width: number; surface: string; highway: string; minX: number; maxX: number; minZ: number; maxZ: number };
-const osmRoads: OSMRoad[] = [];
+const worldRoads: OSMRoad[] = [];
 const roadCells = new Map<string, number[]>();
 const roadCellSize = 80;
 const roadCellKey = (x: number, z: number) => Math.floor(x / roadCellSize) + ':' + Math.floor(z / roadCellSize);
-const osmRoadMeshes: { mesh: THREE.Mesh; points: [number, number][]; width: number }[] = [];
+const worldRoadMeshes: { mesh: THREE.Mesh; points: [number, number][]; width: number }[] = [];
 type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; minZ: number; maxZ: number };
 const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
-let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined; let customSettlementBuilt = false, settlementPalmsPlaced = false, settlementAcaciasPlaced = false; const settlementSites: { x: number; z: number; angle: number }[] = [];
-let osmMapReady = false;
+let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined; let customSettlementBuilt = false, settlementPalmsPlaced = false, settlementAcaciasPlaced = false, cityInfrastructureBuilt = false, cityBridgeBuilt = false, bridgeDeckY = 0; const settlementSites: { x: number; z: number; angle: number }[] = [];
+let customWorldReady = false;
 function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
   const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
   const right: [number, number] = [-forward[1], forward[0]];
@@ -224,7 +223,7 @@ function nearRoad(x: number, z: number, extra = 5) {
   const near = new Set<number>(), cx = Math.floor(x / roadCellSize), cz = Math.floor(z / roadCellSize);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const i of roadCells.get((cx + dx) + ':' + (cz + dz)) || []) near.add(i);
   for (const i of near) {
-    const road = osmRoads[i];
+    const road = worldRoads[i];
     for (let j = 1; j < road.points.length; j++) {
       const a = road.points[j - 1], b = road.points[j], vx = b[0] - a[0], vz = b[1] - a[1], len2 = vx * vx + vz * vz;
       const t = len2 ? THREE.MathUtils.clamp(((x - a[0]) * vx + (z - a[1]) * vz) / len2, 0, 1) : 0;
@@ -276,52 +275,32 @@ function placeSettlementPalms() {
   }
 }
 function buildCustomSettlement() {
-  if (customSettlementBuilt || !osmMapReady || !terrainReady || !housePrototype || !adobeHousePrototype || !haveliPrototype) return;
+  if (customSettlementBuilt || !customWorldReady || !terrainReady || !housePrototype || !adobeHousePrototype || !haveliPrototype) return;
   const houseBox = new THREE.Box3().setFromObject(housePrototype), adobeBox = new THREE.Box3().setFromObject(adobeHousePrototype), haveliBox = new THREE.Box3().setFromObject(haveliPrototype);
-  const houseSize = houseBox.getSize(new THREE.Vector3()), adobeSize = adobeBox.getSize(new THREE.Vector3()), haveliSize = haveliBox.getSize(new THREE.Vector3());
-  const candidates: { x: number; z: number; roughness: number; distance: number }[] = [];
-  for (let z = -190; z <= 190; z += 14) for (let x = -190; x <= 190; x += 14) {
-    const wx = spawnX + x, wz = spawnZ + z, distance = Math.hypot(x, z);
-    if (distance < 36 || distance > 220 || nearRoad(wx, wz, 7)) continue;
-    const samples = [[0, 0], [-5, -5], [5, -5], [5, 5], [-5, 5]].map(([dx, dz]) => terrainHeight(wx + dx, wz + dz));
-    if (samples.some(v => v === undefined)) continue;
-    const heights = samples as number[], roughness = Math.max(...heights) - Math.min(...heights);
-    if (roughness > 1.15) continue;
-    candidates.push({ x: wx, z: wz, roughness, distance });
-  }
-  candidates.sort((a, b) => a.roughness - b.roughness || a.distance - b.distance);
-  const selected: typeof candidates = [];
-  for (const item of candidates) {
-    if (selected.every(other => Math.hypot(other.x - item.x, other.z - item.z) > 16)) selected.push(item);
-    if (selected.length >= 16) break;
-  }
-  let built = 0;
-  selected.forEach((site, i) => {
-    const useHaveli = i % 7 === 5, useAdobe = !useHaveli && i % 3 === 0;
-    const template = useHaveli ? haveliPrototype : useAdobe ? adobeHousePrototype : housePrototype;
-    const size = useHaveli ? haveliSize : useAdobe ? adobeSize : houseSize;
-    const box = useHaveli ? haveliBox : useAdobe ? adobeBox : houseBox;
-    if (!template || !size || !box) return;
-    const scale = useHaveli ? 2.8 : useAdobe ? 2.45 + (i % 3) * .1 : 2.5 + ((i * 37) % 5) * .1;
-    const width = size.x * scale, depth = size.z * scale;
-    const heights = [[0, 0], [-width / 2, -depth / 2], [width / 2, -depth / 2], [width / 2, depth / 2], [-width / 2, depth / 2]]
-      .map(([dx, dz]) => terrainHeight(site.x + dx, site.z + dz)).filter((v): v is number => v !== undefined);
-    if (!heights.length) return;
-    const y = Math.max(...heights) + .06, angle = [0, Math.PI / 2, Math.PI, -Math.PI / 2][(i * 3) % 4];
-    const root = new THREE.Group(); root.position.set(site.x, y, site.z); root.rotation.y = -angle;
-    const model = template.clone(true); model.scale.setScalar(scale);
-    const center = box.getCenter(new THREE.Vector3());
-    model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-    model.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+  const models = [{ template: housePrototype, box: houseBox }, { template: adobeHousePrototype, box: adobeBox }, { template: haveliPrototype, box: haveliBox }];
+  const built = [];
+  for (let row = 0; row < 17; row++) for (const side of [-1, 1]) {
+    const x = -384 + row * 48 + side * 4, z = side * 38;
+    if (Math.abs(x) < 74 && Math.abs(z) < 100) continue;
+    const modelIndex = (row + (side > 0 ? 1 : 0)) % models.length, item = models[modelIndex];
+    const scale = modelIndex === 2 ? 3.1 : modelIndex === 1 ? 2.85 : 2.9;
+    const size = item.box.getSize(new THREE.Vector3()), width = size.x * scale, depth = size.z * scale;
+    const heights = [[0,0],[-width*.48,-depth*.48],[width*.48,-depth*.48],[width*.48,depth*.48],[-width*.48,depth*.48]]
+      .map(([dx,dz]) => terrainHeight(x + dx, z + dz)).filter((v): v is number => v !== undefined);
+    if (heights.length < 3 || Math.max(...heights) - Math.min(...heights) > 3.2) continue;
+    const y = Math.max(...heights) + .12, angle = side > 0 ? Math.PI : 0, root = new THREE.Group();
+    root.position.set(x, y, z); root.rotation.y = angle;
+    const model = item.template.clone(true), center = item.box.getCenter(new THREE.Vector3());
+    model.scale.setScalar(scale); model.position.set(-center.x * scale, -item.box.min.y * scale, -center.z * scale);
+    model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
     root.add(model); scene.add(root);
-    addHouseCollision(site.x, site.z, width * .53, depth * .53, angle);
-    settlementSites.push({ x: site.x, z: site.z, angle });
-    built++;
-  });
+    addHouseCollision(x, z, width * .56, depth * .56, angle);
+    settlementSites.push({ x, z, angle }); built.push(root);
+  }
   customSettlementBuilt = true;
   placeSettlementPalms();
-  status.textContent = built ? 'MIXED DESERT VILLAGE · 3 HOUSE MODELS · DATE PALMS · OSM ROADS' : 'OSM ROADS · NO FLAT HOUSE PLOTS FOUND';
-  console.info('Custom desert settlement built:', built, 'larger 3D model houses and village trees');
+  status.textContent = built.length ? `CUSTOM CITY · ${built.length} LARGE 3D HOMES · RIVER BRIDGE` : 'CUSTOM CITY · MAIN STREET READY';
+  console.info('Fictional mountain city built:', built.length, 'full-size 3D homes in roadside rows');
 }
 function hardRoad(surface: string, highway: string) {
   if (/asphalt|concrete|paved|paving_stones|cobblestone|metal|wood/.test(surface)) return true;
@@ -333,7 +312,7 @@ function softGroundAt(x: number, z: number) {
   const cx = Math.floor(x / roadCellSize), cz = Math.floor(z / roadCellSize);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const i of roadCells.get((cx + dx) + ':' + (cz + dz)) || []) nearby.add(i);
   for (const i of nearby) {
-    const road = osmRoads[i];
+    const road = worldRoads[i];
     for (let j = 1; j < road.points.length; j++) {
       const [ax, az] = road.points[j - 1], [bx, bz] = road.points[j];
       const vx = bx - ax, vz = bz - az, len2 = vx * vx + vz * vz;
@@ -344,7 +323,7 @@ function softGroundAt(x: number, z: number) {
   return true;
 }
 function updateRoadElevations() {
-  for (const roadMesh of osmRoadMeshes) {
+  for (const roadMesh of worldRoadMeshes) {
     const pos = roadMesh.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < roadMesh.points.length; i++) {
       const [x, z] = roadMesh.points[i], prev = roadMesh.points[Math.max(0, i - 1)], next = roadMesh.points[Math.min(roadMesh.points.length - 1, i + 1)];
@@ -368,7 +347,7 @@ function drawLocalMap(target: HTMLCanvasElement, range: number) {
   for (let y = h / 2 % 48; y < h; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
   ctx.save(); ctx.translate(w / 2 - jeep.position.x * scale, h / 2 - jeep.position.z * scale); ctx.scale(scale, scale);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const road of osmRoads) {
+  for (const road of worldRoads) {
     if (!road.points.length) continue;
     if (road.maxX < jeep.position.x - range || road.minX > jeep.position.x + range || road.maxZ < jeep.position.z - range || road.minZ > jeep.position.z + range) continue;
     ctx.beginPath(); road.points.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
@@ -395,7 +374,7 @@ function loadOsmMap() {
     for (const f of map.features || []) if (f.type === 'road' && Array.isArray(f.points) && f.points.length > 1) {
       const xs = f.points.map((p: [number, number]) => p[0]), zs = f.points.map((p: [number, number]) => p[1]);
       const road: OSMRoad = { points: f.points, width: Number(f.width) || 4, surface: String(f.surface || ''), highway: String(f.highway || ''), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
-      const index = osmRoads.push(road) - 1;
+      const index = worldRoads.push(road) - 1;
       for (let j = 1; j < road.points.length; j++) {
         const a = road.points[j - 1], b = road.points[j];
         const minX = Math.floor(Math.min(a[0], b[0]) / roadCellSize), maxX = Math.floor(Math.max(a[0], b[0]) / roadCellSize);
@@ -406,8 +385,8 @@ function loadOsmMap() {
     }
     const roadCount = (map.features || []).filter(f => f.type === 'road').length;
     status.textContent = roadCount ? `COPERNICUS · OFF-ROAD · ${roadCount} MAP ROADS` : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
-    status.classList.add('ready'); osmMapReady = true;
-    updateRoadElevations(); placeMappedTrees(); buildCustomSettlement();
+    status.classList.add('ready'); customWorldReady = true;
+    buildCityInfrastructure(); buildCustomSettlement();
     drawLocalMap(minimap, 1800); drawLocalMap(largeMap, mapRange);
     console.info('OSM map loaded:', map.source, (map.features || []).length, 'features');
   }).catch(error => console.warn('OSM map unavailable; off-road ground remains deformable:', error));
@@ -454,17 +433,73 @@ function terrainHeight(x: number, z: number): number | undefined {
     if (gx < 0 || gz < 0 || gx > tile.cols - 1 || gz > tile.rows - 1) continue;
     const x0 = Math.min(tile.cols - 2, Math.floor(gx)), z0 = Math.min(tile.rows - 2, Math.floor(gz));
     const fx = gx - x0, fz = gz - z0;
-    const a = tile.samples[z0 * tile.cols + x0] - tile.originElevation + duneDetail(tile.x + x0 * tile.spacingX, tile.z + z0 * tile.spacingZ);
-    const b = tile.samples[z0 * tile.cols + x0 + 1] - tile.originElevation + duneDetail(tile.x + (x0 + 1) * tile.spacingX, tile.z + z0 * tile.spacingZ);
-    const c = tile.samples[(z0 + 1) * tile.cols + x0] - tile.originElevation + duneDetail(tile.x + x0 * tile.spacingX, tile.z + (z0 + 1) * tile.spacingZ);
-    const d = tile.samples[(z0 + 1) * tile.cols + x0 + 1] - tile.originElevation + duneDetail(tile.x + (x0 + 1) * tile.spacingX, tile.z + (z0 + 1) * tile.spacingZ);
+    const a = tile.samples[z0 * tile.cols + x0] - tile.originElevation + surfaceDetail(tile.x + x0 * tile.spacingX, tile.z + z0 * tile.spacingZ);
+    const b = tile.samples[z0 * tile.cols + x0 + 1] - tile.originElevation + surfaceDetail(tile.x + (x0 + 1) * tile.spacingX, tile.z + z0 * tile.spacingZ);
+    const c = tile.samples[(z0 + 1) * tile.cols + x0] - tile.originElevation + surfaceDetail(tile.x + x0 * tile.spacingX, tile.z + (z0 + 1) * tile.spacingZ);
+    const d = tile.samples[(z0 + 1) * tile.cols + x0 + 1] - tile.originElevation + surfaceDetail(tile.x + (x0 + 1) * tile.spacingX, tile.z + (z0 + 1) * tile.spacingZ);
     return fx + fz <= 1 ? a * (1 - fx - fz) + b * fx + c * fz : b * (1 - fz) + c * (1 - fx) + d * (fx + fz - 1);
   }
   return undefined;
 }
+function bridgeSurfaceHeight(x: number, z: number): number | undefined {
+  const ground = terrainHeight(x, z);
+  if (ground === undefined) return undefined;
+  if (Math.abs(z) > 8 || Math.abs(x) > 52) return ground;
+  const ramp = Math.max(0, 1 - Math.max(0, Math.abs(x) - 30) / 22) * 6.2;
+  return ground + ramp;
+}
+function riverSurfaceAt(z: number) { return z >= 420 ? 54 : 54 - (420 - z) * 0.03; }
+function addCityMainRoad() {
+  if (worldRoads.length) return;
+  const points: [number, number][] = [[-1100, 0], [1100, 0]], width = 15;
+  worldRoads.push({ points, width, surface: 'asphalt', highway: 'primary', minX: -1100, maxX: 1100, minZ: -8, maxZ: 8 });
+  for (const x of [-1100, 1100]) { const key = roadCellKey(x, 0); roadCells.set(key, [0]); }
+  customWorldReady = true;
+}
+function buildCityInfrastructure() {
+  if (!terrainReady) return;
+  if (!cityInfrastructureBuilt) {
+    const roadSegments = 160, roadPositions = new Float32Array((roadSegments + 1) * 2 * 3), roadIndices: number[] = [];
+    for (let i = 0; i <= roadSegments; i++) {
+      const x = -1000 + i * 2000 / roadSegments, base = terrainHeight(x, 0) ?? 0;
+      const rise = Math.max(0, 1 - Math.max(0, Math.abs(x) - 30) / 22) * 6.2;
+      for (let side = 0; side < 2; side++) roadPositions.set([x, base + rise + .16, side ? 7.5 : -7.5], (i * 2 + side) * 3);
+      if (i) { const k = i * 2; roadIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+    }
+    const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.BufferAttribute(roadPositions, 3)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals();
+    const road = new THREE.Mesh(roadGeometry, new THREE.MeshStandardMaterial({ color: '#343a3b', roughness: .88, metalness: .02 })); road.receiveShadow = true; road.frustumCulled = true; scene.add(road);
+    const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [], waterRows = 220;
+    for (let i = 0; i <= waterRows; i++) {
+      const z = 900 - i * 1900 / waterRows, y = riverSurfaceAt(z);
+      waterPositions.push(-10, y, z, 10, y, z); waterUvs.push(0, i / waterRows, 1, i / waterRows);
+      if (i) { const k = i * 2; waterIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+    }
+    const waterGeometry = new THREE.BufferGeometry(); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
+    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#397f91', roughness: .2, metalness: .08, transparent: true, opacity: .9, side: THREE.DoubleSide, clearcoat: .75, clearcoatRoughness: .18 })); water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
+    const bed = terrainHeight(0, 420) ?? 30, damHeight = 28;
+    const dam = new THREE.Group(); dam.position.set(0, bed + damHeight / 2, 420);
+    const concrete = new THREE.MeshStandardMaterial({ color: '#777d7c', roughness: .9 });
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(94, damHeight, 13), concrete); wall.castShadow = true; wall.receiveShadow = true; dam.add(wall);
+    const spillwayMat = new THREE.MeshStandardMaterial({ color: '#4c5555', roughness: .8 });
+    for (let g = -3; g <= 3; g++) { const gate = new THREE.Mesh(new THREE.BoxGeometry(5.5, 18, 1.2), spillwayMat); gate.position.set(g * 10, 1, 7.2); dam.add(gate); }
+    scene.add(dam);
+    const fallsMat = new THREE.MeshPhysicalMaterial({ color: '#7bc4ce', transparent: true, opacity: .76, roughness: .16, side: THREE.DoubleSide });
+    const falls = new THREE.Mesh(new THREE.PlaneGeometry(68, 13), fallsMat); falls.position.set(0, 47.5, 411); falls.receiveShadow = true; scene.add(falls);
+    cityInfrastructureBuilt = true;
+  }
+  if (bridgePrototype && !cityBridgeBuilt) {
+    const box = new THREE.Box3().setFromObject(bridgePrototype), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+    const horizontal = Math.max(size.x, size.z), scale = 68 / Math.max(.1, horizontal), base = terrainHeight(0, 0) ?? 20;
+    bridgeDeckY = base + 6.2;
+    const root = new THREE.Group(), oriented = new THREE.Group(); root.position.set(0, bridgeDeckY - size.y * scale * .82, 0); oriented.rotation.y = size.x >= size.z ? 0 : Math.PI / 2;
+    const model = bridgePrototype.clone(true); model.scale.setScalar(scale); model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    model.traverse(o => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
+    oriented.add(model); root.add(oriented); scene.add(root); cityBridgeBuilt = true;
+  }
+}
 worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   if (data.type === 'ready') {
-    status.textContent = `COPERNICUS GLO-30 · LOCAL STREAM · 30 M`;
+    status.textContent = `CUSTOM MOUNTAIN VALLEY · STREAMED TERRAIN`; customWorldReady = true; addCityMainRoad();
     status.classList.add('ready');
     worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z });
     return;
@@ -484,7 +519,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
-  if (terrainHeight(jeep.position.x, jeep.position.z) !== undefined) { terrainReady = true; status.textContent = 'COPERNICUS TERRAIN READY · DRIVE'; }
+  if (terrainHeight(jeep.position.x, jeep.position.z) !== undefined) { terrainReady = true; status.textContent = 'MOUNTAIN CITY READY · DRIVE'; customWorldReady = true; }
   updateRoadElevations(); placeMappedTrees(); buildCustomSettlement();
   const subdivisions = 1;
   const cols = (data.cols - 1) * subdivisions + 1;
@@ -499,7 +534,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     const d0 = heights[(z0 + 1) * data.cols + x0], e = heights[(z0 + 1) * data.cols + x0 + 1];
     const k = j * cols + i, wx = data.x + gx * data.spacingX, wz = data.z + gz * data.spacingZ;
     positions[k * 3] = wx;
-    positions[k * 3 + 1] = THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(d0, e, fx), fz) - data.originElevation + duneDetail(wx, wz);
+    positions[k * 3 + 1] = THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(d0, e, fx), fz) - data.originElevation + surfaceDetail(wx, wz);
     positions[k * 3 + 2] = wz;
     uvs[k * 2] = wx / 16; uvs[k * 2 + 1] = wz / 16;
   }
@@ -532,7 +567,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   mesh.frustumCulled = true;
   meshes.set(data.key, mesh); scene.add(mesh);
 };
-worker.postMessage({ type: 'init', localBase: '/terrain', remoteUrl: '', origin: { lat: 26.912936, lon: 70.912508 } });
+worker.postMessage({ type: 'init', mode: 'custom-city', localBase: '', remoteUrl: '', origin: { lat: 0, lon: 0 } });
 
 
 const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = shadowCanvas.height = 128;
@@ -624,7 +659,7 @@ dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3
 dustGeometry.setAttribute('color', new THREE.BufferAttribute(dustColors, 3).setUsage(THREE.DynamicDrawUsage));
 const dust = new THREE.Points(dustGeometry, dustMaterial); dust.frustumCulled = false; scene.add(dust);
 let nextDustParticle = 0;
-let yaw = 1.46, velocity = 0, steering = 0, spawnX = 0, spawnZ = 0, impactKick = 0, impactCooldown = 0, cameraStyle: 'chase' | 'hood' | 'side' | 'overhead' = 'chase';
+let yaw = -1.5708, velocity = 0, steering = 0, spawnX = -650, spawnZ = 0, impactKick = 0, impactCooldown = 0, cameraStyle: 'chase' | 'hood' | 'side' | 'overhead' = 'chase';
 const keys = new Set<string>();
 let audioContext: AudioContext | undefined, engineOsc: OscillatorNode | undefined, engineWhine: OscillatorNode | undefined, engineGain: GainNode | undefined;
 function playImpactAudio(strength: number) {
@@ -667,7 +702,7 @@ document.addEventListener('keydown', event => {
     cameraStyle = modes[(modes.indexOf(cameraStyle) + 1) % modes.length];
     cameraMode.textContent = cameraStyle.toUpperCase() + ' CAMERA · 1–4';
   }
-  if (event.code === 'KeyR') { jeep.position.set(spawnX, terrainHeight(spawnX, spawnZ) ?? jeep.position.y, spawnZ); yaw = 1.46; velocity = 0; steering = 0; }
+  if (event.code === 'KeyR') { jeep.position.set(spawnX, terrainHeight(spawnX, spawnZ) ?? jeep.position.y, spawnZ); yaw = -1.5708; velocity = 0; steering = 0; }
 });
 document.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
@@ -695,7 +730,7 @@ async function run() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     mode.textContent = 'WEBGL2';
   }
-  loadOsmMap();
+  addCityMainRoad();
   void new RGBELoader().loadAsync('/assets/rogland_overcast_2k.hdr').then(environment => {
     environment.mapping = THREE.EquirectangularReflectionMapping;
     scene.environment = environment;
@@ -706,6 +741,7 @@ async function run() {
   void new GLTFLoader().loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/desert-adobe-house.glb').then(gltf => { adobeHousePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 desert adobe house model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
+  void new GLTFLoader().loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 bridge model unavailable; the road still crosses the river:', error));
   void new GLTFLoader().loadAsync('/assets/off-road-4x4-vehicle.glb').then(gltf => {
     const vehicle = gltf.scene;
     const bounds = new THREE.Box3().setFromObject(vehicle);
@@ -784,7 +820,7 @@ async function run() {
       yaw += steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 0.78) * Math.sign(velocity || 1) * fixedStep;
       const nextX = jeep.position.x - Math.sin(yaw) * velocity * fixedStep;
       const nextZ = jeep.position.z - Math.cos(yaw) * velocity * fixedStep;
-      if (terrainHeight(nextX, nextZ) === undefined) { velocity *= .72; }
+      if (bridgeSurfaceHeight(nextX, nextZ) === undefined) { velocity *= .72; }
       else {
         const push = vehicleCollisionPush(nextX, nextZ, yaw);
         if (push) {
@@ -801,7 +837,7 @@ async function run() {
 
     const groundHeights = wheels.map(wheel => {
       const p = wheelWorldPosition(wheel);
-      return terrainHeight(p.x, p.z) ?? terrainHeight(jeep.position.x, jeep.position.z) ?? jeep.position.y;
+      return bridgeSurfaceHeight(p.x, p.z) ?? bridgeSurfaceHeight(jeep.position.x, jeep.position.z) ?? jeep.position.y;
     });
     const ground = groundHeights.reduce((sum, value) => sum + value, 0) / groundHeights.length;
     jeep.position.y = THREE.MathUtils.damp(jeep.position.y, ground, 12, dt);

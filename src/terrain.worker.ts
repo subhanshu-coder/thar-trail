@@ -2,9 +2,9 @@ import { fromUrl, type GeoTIFF, type GeoTIFFImage } from 'geotiff';
 
 type Tile = { file: string; x: number; z: number; cols: number; rows: number };
 type Manifest = { source: string; sampleSpacingX: number; sampleSpacingZ: number; originElevation: number; tiles: Tile[] };
-type Init = { type: 'init'; localBase: string; remoteUrl: string; origin: { lat: number; lon: number } };
+type Init = { type: 'init'; mode?: 'custom-city'; localBase: string; remoteUrl: string; origin: { lat: number; lon: number } };
 type Camera = { type: 'camera'; x: number; z: number };
-let localBase = '', manifest: Manifest | null = null, tiff: GeoTIFF | null = null, image: GeoTIFFImage | null = null;
+let localBase = '', manifest: Manifest | null = null, tiff: GeoTIFF | null = null, image: GeoTIFFImage | null = null, customCity = false;
 let remoteOriginPx = 0, remoteOriginPy = 0, remoteMppX = 0, remoteMppY = 0, originElevation = 0;
 const loaded = new Set<string>(), queued = new Set<string>();
 const cells = 128;
@@ -19,6 +19,7 @@ self.onmessage = async ({ data }: MessageEvent<Init | Camera>) => {
 };
 
 async function init(args: Init) {
+  if (args.mode === 'custom-city') { customCity = true; originElevation = 0; self.postMessage({ type: 'ready', source: 'FICTIONAL MOUNTAIN VALLEY CITY', originElevation }); return; }
   localBase = args.localBase;
   const local = await fetch(`${localBase}/manifest.json`);
   if (local.ok) {
@@ -46,6 +47,7 @@ async function init(args: Init) {
 }
 
 async function stream(worldX: number, worldZ: number) {
+  if (customCity) { await streamCustomCity(worldX, worldZ); return; }
   if (manifest) {
     const range = 3800;
     const wanted = manifest.tiles.filter(tile => tile.x <= worldX + range && tile.x + (tile.cols - 1) * manifest!.sampleSpacingX >= worldX - range && tile.z <= worldZ + range && tile.z + (tile.rows - 1) * manifest!.sampleSpacingZ >= worldZ - range);
@@ -81,4 +83,29 @@ async function stream(worldX: number, worldZ: number) {
     self.postMessage({ type: 'tile', key, x: startX, z: startZ, cols: colCount, rows: rowCount, heights: heights.buffer, spacingX: remoteMppX, spacingZ: remoteMppY, originElevation }, [heights.buffer]);
   }
   if (remove.length) { for (const key of remove) loaded.delete(key); self.postMessage({ type: 'remove', keys: remove }); }
+}
+
+function fictionalElevation(x: number, z: number) {
+  const northRidge = 285 * Math.exp(-Math.pow((z - 1180) / 340, 2));
+  const southRidge = 245 * Math.exp(-Math.pow((z + 1260) / 400, 2));
+  const farRidges = 105 * Math.exp(-Math.pow((z - 1740) / 370, 2)) + 90 * Math.exp(-Math.pow((z + 1850) / 450, 2));
+  const ridgeVariation = 1 + 0.16 * Math.sin(x * 0.0042) + 0.08 * Math.sin(x * 0.009 + z * 0.003);
+  const riverChannel = 22 * Math.exp(-Math.pow(x / 46, 2));
+  const rockDetail = Math.sin(x * 0.013 + Math.sin(z * 0.004) * 2) * 1.1 + Math.sin(z * 0.019 + x * 0.007) * .7;
+  return 50 + z * .018 + (northRidge + southRidge + farRidges) * ridgeVariation - riverChannel + rockDetail;
+}
+async function streamCustomCity(worldX: number, worldZ: number) {
+  const spacing = 20, cols = cells + 1, rows = cells + 1, tileSize = cells * spacing;
+  const tx = Math.floor(worldX / tileSize), tz = Math.floor(worldZ / tileSize), wanted = new Set<string>();
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) wanted.add((tx + dx) + ',' + (tz + dz));
+  const remove = [...loaded].filter(key => !wanted.has(key));
+  for (const key of wanted) if (!loaded.has(key) && !queued.has(key)) {
+    queued.add(key);
+    const [ix, iz] = key.split(',').map(Number), x = ix * tileSize, z = iz * tileSize;
+    const heights = new Float32Array(cols * rows);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) heights[j * cols + i] = fictionalElevation(x + i * spacing, z + j * spacing);
+    queued.delete(key); loaded.add(key);
+    self.postMessage({ type: 'tile', key: 'city:' + key, x, z, cols, rows, heights: heights.buffer, spacingX: spacing, spacingZ: spacing, originElevation: 0 }, [heights.buffer]);
+  }
+  if (remove.length) { for (const key of remove) loaded.delete(key); self.postMessage({ type: 'remove', keys: remove.map(key => 'city:' + key) }); }
 }

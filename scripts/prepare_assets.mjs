@@ -26,6 +26,11 @@ const files = [
     signature: Buffer.from('glTF')
   },
   {
+    name: 'stone-arch-bridge.glb',
+    url: 'https://mint.gg/free-3d-models/download/stone-arch-bridge.glb',
+    signature: Buffer.from('glTF')
+  },
+  {
     name: 'desert-adobe-house.glb',
     url: 'https://mint.gg/free-3d-models/download/desert-adobe-house.glb',
     signature: Buffer.from('glTF')
