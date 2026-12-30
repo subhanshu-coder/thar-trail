@@ -282,6 +282,7 @@ function buildCustomSettlement() {
     const template = useHaveli ? haveliPrototype : useAdobe ? adobeHousePrototype : housePrototype;
     const size = useHaveli ? haveliSize : useAdobe ? adobeSize : houseSize;
     const box = useHaveli ? haveliBox : useAdobe ? adobeBox : houseBox;
+    if (!template || !size || !box) return;
     const scale = useHaveli ? 2.35 : useAdobe ? 2.1 + (i % 3) * .12 : 2.15 + ((i * 37) % 5) * .1;
     const width = size.x * scale, depth = size.z * scale;
     const heights = [[0, 0], [-width / 2, -depth / 2], [width / 2, -depth / 2], [width / 2, depth / 2], [-width / 2, depth / 2]]
