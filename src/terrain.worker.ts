@@ -87,7 +87,7 @@ async function stream(worldX: number, worldZ: number) {
 
 function fictionalElevation(x: number, z: number) {
   // One low mountain wall borders the river on its north side; the highway runs through the open plain.
-  const northBankRidge = 190 * Math.exp(-Math.pow((z + 430) / 260, 2)) * (0.88 + 0.12 * Math.sin(x * 0.0015));
+  const northBankRidge = 190 * Math.exp(-Math.pow((z + 430) / 260, 2)) * (0.88 + 0.12 * Math.sin(x * 0.0015)) * (1 - Math.exp(-Math.pow(x / 145, 2)));
   // River source is in the west; terrain opens into a low eastern outflow.
   const sourceRidge = 132 * Math.exp(-Math.pow((x + 900) / 320, 2)) * Math.exp(-Math.pow(z / 620, 2));
   const lowRollingGround = 13 * Math.exp(-Math.pow((x - 820) / 650, 2)) * (0.75 + 0.25 * Math.sin(z * 0.002));
