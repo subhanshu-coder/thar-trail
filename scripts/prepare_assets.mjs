@@ -14,6 +14,26 @@ const files = [
     name: 'off-road-4x4-vehicle.glb',
     url: 'https://mint.gg/free-3d-models/download/off-road-4x4-vehicle.glb',
     signature: Buffer.from('glTF')
+  },
+  {
+    name: 'sand_01_diff_1k.jpg',
+    url: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_diff_1k.jpg',
+    signature: Buffer.from([0xff, 0xd8, 0xff])
+  },
+  {
+    name: 'sand_01_nor_gl_1k.jpg',
+    url: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_nor_gl_1k.jpg',
+    signature: Buffer.from([0xff, 0xd8, 0xff])
+  },
+  {
+    name: 'sand_01_rough_1k.jpg',
+    url: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_rough_1k.jpg',
+    signature: Buffer.from([0xff, 0xd8, 0xff])
+  },
+  {
+    name: 'sand_01_ao_1k.jpg',
+    url: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_ao_1k.jpg',
+    signature: Buffer.from([0xff, 0xd8, 0xff])
   }
 ];
 
