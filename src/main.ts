@@ -17,7 +17,7 @@ type TerrainTile = TileMessage & { samples: Float32Array };
 const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `<canvas id="view"></canvas>
   <div class="hud top"><div class="brand"><span>FICTIONAL MOUNTAIN VALLEY</span><b>RIDGELINE DRIVE</b><small>RIVER CITY · FREE ROAM</small></div><div class="status-stack"><div id="status" class="status">GENERATING CUSTOM MOUNTAIN CITY…</div><div id="cameraMode" class="status mode">CHASE CAMERA · C TO CHANGE</div></div></div>
-  <div class="hud vehicle-hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear"><b id="gear">N</b><small>GEAR</small></div><div class="rpm"><div>ENGINE RPM <span id="rpm">850</span></div><div class="rpm-track"><i id="rpmBar"></i></div></div><label class="vehicle-name">DRIVE VEHICLE
+  <div class="hud vehicle-hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear"><b id="gear">N</b><small>GEAR</small></div><div class="rpm"><div>ENGINE RPM <span id="rpm">850</span></div><div class="rpm-track"><i id="rpmBar"></i></div><small>TRIP <span id="trip">0.0 km</span></small></div><label class="vehicle-name">DRIVE VEHICLE
     <select id="vehicleSelect" class="vehicle-select" aria-label="Choose a vehicle">
       <option value="offroad-4x4">TRAIL 4×4</option>
       <option value="dune-buggy">DUNE BUGGY</option>
@@ -36,6 +36,7 @@ const speedReadout = document.querySelector<HTMLSpanElement>('#speed')!;
 const gearReadout = document.querySelector<HTMLSpanElement>('#gear')!;
 const rpmReadout = document.querySelector<HTMLSpanElement>('#rpm')!;
 const rpmBar = document.querySelector<HTMLElement>('#rpmBar')!;
+const tripReadout = document.querySelector<HTMLElement>('#trip')!;
 const vehicleSelect = document.querySelector<HTMLSelectElement>('#vehicleSelect')!;
 const vehicleLoadState = document.querySelector<HTMLElement>('#vehicleLoadState')!;
 const mode = document.querySelector<HTMLDivElement>('#renderMode')!;
@@ -1041,7 +1042,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   placeRiverCattails();
   placeRiverEdgeDetails();
   if (terrainHeight(jeep.position.x, jeep.position.z) !== undefined) { terrainReady = true; status.textContent = 'MOUNTAIN CITY READY · DRIVE'; customWorldReady = true; }
-  updateRoadElevations(); placeMappedTrees(); buildCityInfrastructure(); placeLinkedLandscapeModels(); buildCustomSettlement();
+  updateRoadElevations(); placeMappedTrees(); buildCityInfrastructure(); placeLinkedLandscapeModels(); buildCustomSettlement(); placeCityLandmarks();
   const subdivisions = 1;
   const cols = (data.cols - 1) * subdivisions + 1;
   const rows = (data.rows - 1) * subdivisions + 1;
@@ -1356,7 +1357,7 @@ function startEngineAudio() {
 }
 
 const clock = new THREE.Clock();
-let physicsAccumulator = 0;
+let physicsAccumulator = 0, distanceDrivenKm = 0;
 let renderer: THREE.WebGLRenderer | WebGPURenderer;
 let postProcessing: PostProcessing | undefined;
 let canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -1457,6 +1458,8 @@ async function run() {
   void gltfLoader.loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
   void gltfLoader.loadAsync('/assets/desert-adobe-house.glb').then(gltf => { adobeHousePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 desert adobe house model unavailable:', error));
   void gltfLoader.loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
+  void gltfLoader.loadAsync('https://tevy.dev/models/apartment-block/v2/lod2.glb').then(gltf => { apartmentPrototype = gltf.scene; placeCityLandmarks(); }).catch(error => console.warn('CC0 apartment block model unavailable:', error));
+  void gltfLoader.loadAsync('https://tevy.dev/models/castle-keep/v2/lod2.glb').then(gltf => { castleKeepPrototype = gltf.scene; placeCityLandmarks(); }).catch(error => console.warn('CC0 castle keep model unavailable:', error));
   void gltfLoader.loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
   void gltfLoader.loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
   void gltfLoader.loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
@@ -1649,6 +1652,8 @@ async function run() {
       engineWhine.frequency.setTargetAtTime(65 + rpmNow / 13, audioContext.currentTime, .04);
       engineGain.gain.setTargetAtTime(.012 + Math.abs(throttle) * .045, audioContext.currentTime, .08);
     }
+    distanceDrivenKm += Math.abs(velocity) * dt / 1000;
+    tripReadout.textContent = distanceDrivenKm.toFixed(1) + ' km';
     const kmh = Math.round(Math.abs(velocity) * 3.6);
     speedReadout.textContent = String(kmh).padStart(3, '0');
     gearReadout.textContent = throttle < 0 && velocity < 0 ? 'R' : kmh < 2 ? 'N' : String(Math.min(4, Math.max(1, Math.ceil(kmh / 24))));
