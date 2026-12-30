@@ -168,14 +168,12 @@ const roadCells = new Map<string, number[]>();
 const roadCellSize = 80;
 const roadCellKey = (x: number, z: number) => Math.floor(x / roadCellSize) + ':' + Math.floor(z / roadCellSize);
 const osmRoadMeshes: { mesh: THREE.Mesh; points: [number, number][]; width: number }[] = [];
-type OSMBuildingVisual = { mesh: THREE.Group; x: number; z: number; width: number; depth: number; height: number; angle: number; model?: THREE.Group };
-const osmBuildings: OSMBuildingVisual[] = [];
-let housePrototype: THREE.Object3D | undefined;
 type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; minZ: number; maxZ: number };
 const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
-let treePrototype: THREE.Object3D | undefined;
+let treePrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined;
+let osmMapReady = false, customSettlementBuilt = false;
 function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
   const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
   const right: [number, number] = [-forward[1], forward[0]];
@@ -222,6 +220,71 @@ function placeMappedTrees() {
     scene.add(tree); placedTreeKeys.add(key);
   }
 }
+function nearRoad(x: number, z: number, extra = 5) {
+  const near = new Set<number>(), cx = Math.floor(x / roadCellSize), cz = Math.floor(z / roadCellSize);
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const i of roadCells.get((cx + dx) + ':' + (cz + dz)) || []) near.add(i);
+  for (const i of near) {
+    const road = osmRoads[i];
+    for (let j = 1; j < road.points.length; j++) {
+      const a = road.points[j - 1], b = road.points[j], vx = b[0] - a[0], vz = b[1] - a[1], len2 = vx * vx + vz * vz;
+      const t = len2 ? THREE.MathUtils.clamp(((x - a[0]) * vx + (z - a[1]) * vz) / len2, 0, 1) : 0;
+      if (Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t) < road.width / 2 + extra) return true;
+    }
+  }
+  return false;
+}
+function addHouseCollision(x: number, z: number, halfW: number, halfD: number, angle: number) {
+  const c = Math.cos(angle), sn = Math.sin(angle), points: [number, number][] = [];
+  for (const [lx, lz] of [[-halfW, -halfD], [halfW, -halfD], [halfW, halfD], [-halfW, halfD]]) points.push([x + lx * c - lz * sn, z + lx * sn + lz * c]);
+  buildingSolids.push({ points, minX: Math.min(...points.map(p => p[0])), maxX: Math.max(...points.map(p => p[0])), minZ: Math.min(...points.map(p => p[1])), maxZ: Math.max(...points.map(p => p[1])) });
+}
+function buildCustomSettlement() {
+  if (customSettlementBuilt || !osmMapReady || !terrainReady || (!housePrototype && !haveliPrototype)) return;
+  const houseBox = housePrototype ? new THREE.Box3().setFromObject(housePrototype) : undefined;
+  const haveliBox = haveliPrototype ? new THREE.Box3().setFromObject(haveliPrototype) : undefined;
+  const houseSize = houseBox?.getSize(new THREE.Vector3()), haveliSize = haveliBox?.getSize(new THREE.Vector3());
+  const candidates: { x: number; z: number; roughness: number; distance: number }[] = [];
+  for (let z = -190; z <= 190; z += 14) for (let x = -190; x <= 190; x += 14) {
+    const wx = spawnX + x, wz = spawnZ + z, distance = Math.hypot(x, z);
+    if (distance < 36 || distance > 220 || nearRoad(wx, wz, 7)) continue;
+    const samples = [[0, 0], [-5, -5], [5, -5], [5, 5], [-5, 5]].map(([dx, dz]) => terrainHeight(wx + dx, wz + dz));
+    if (samples.some(v => v === undefined)) continue;
+    const heights = samples as number[], roughness = Math.max(...heights) - Math.min(...heights);
+    if (roughness > 1.15) continue;
+    candidates.push({ x: wx, z: wz, roughness, distance });
+  }
+  candidates.sort((a, b) => a.roughness - b.roughness || a.distance - b.distance);
+  const selected: typeof candidates = [];
+  for (const item of candidates) {
+    if (selected.every(other => Math.hypot(other.x - item.x, other.z - item.z) > 17)) selected.push(item);
+    if (selected.length >= 11) break;
+  }
+  let built = 0;
+  selected.forEach((site, i) => {
+    const useHaveli = i === 5 && haveliPrototype && haveliSize && haveliBox;
+    const template = useHaveli ? haveliPrototype : housePrototype || haveliPrototype;
+    const size = useHaveli ? haveliSize : houseSize || haveliSize;
+    const box = useHaveli ? haveliBox : houseBox || haveliBox;
+    if (!template || !size || !box) return;
+    const scale = useHaveli ? 2.55 : 2.25 + ((i * 37) % 5) * .1;
+    const width = size.x * scale, depth = size.z * scale;
+    const heights = [[0, 0], [-width / 2, -depth / 2], [width / 2, -depth / 2], [width / 2, depth / 2], [-width / 2, depth / 2]]
+      .map(([dx, dz]) => terrainHeight(site.x + dx, site.z + dz)).filter((v): v is number => v !== undefined);
+    if (!heights.length) return;
+    const y = Math.max(...heights) + .06, angle = [0, Math.PI / 2, Math.PI, -Math.PI / 2][(i * 3) % 4];
+    const root = new THREE.Group(); root.position.set(site.x, y, site.z); root.rotation.y = -angle;
+    const model = template.clone(true); model.scale.setScalar(scale);
+    const center = box.getCenter(new THREE.Vector3());
+    model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    model.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
+    root.add(model); scene.add(root);
+    addHouseCollision(site.x, site.z, width * .53, depth * .53, angle);
+    built++;
+  });
+  customSettlementBuilt = true;
+  status.textContent = built ? 'CUSTOM DESERT VILLAGE · OSM ROADS · SOLID HOUSES' : 'OSM ROADS · NO FLAT HOUSE PLOTS FOUND';
+  console.info('Custom desert settlement built:', built, '3D model houses');
+}
 function hardRoad(surface: string, highway: string) {
   if (/asphalt|concrete|paved|paving_stones|cobblestone|metal|wood/.test(surface)) return true;
   if (/sand|dirt|earth|mud|ground|unpaved|compacted|gravel/.test(surface)) return false;
@@ -242,38 +305,7 @@ function softGroundAt(x: number, z: number) {
   }
   return true;
 }
-function configureMappedHouseModels() {
-  if (!housePrototype) return;
-  const box = new THREE.Box3().setFromObject(housePrototype), size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
-  for (const building of osmBuildings) {
-    if (building.model || building.width < 3 || building.depth < 3 || building.width * building.depth > 180) continue;
-    const scale = Math.min(building.width / Math.max(.1, size.x), building.depth / Math.max(.1, size.z), Math.min(4.2, building.height) / Math.max(.1, size.y));
-    if (scale < 1.1) continue;
-    const root = new THREE.Group();
-    root.rotation.y = -building.angle;
-    const model = housePrototype.clone(true);
-    model.scale.setScalar(scale);
-    model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-    model.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
-    root.add(model); scene.add(root); root.visible = false; building.model = root;
-  }
-}
-function updateBuildingLods() {
-  const candidates = osmBuildings.filter(b => b.model && (b.x - jeep.position.x) ** 2 + (b.z - jeep.position.z) ** 2 < 850 ** 2)
-    .sort((a, b) => (a.x - jeep.position.x) ** 2 + (a.z - jeep.position.z) ** 2 - ((b.x - jeep.position.x) ** 2 + (b.z - jeep.position.z) ** 2)).slice(0, 28);
-  const active = new Set(candidates);
-  for (const building of osmBuildings) {
-    const y = terrainHeight(building.x, building.z), houseNear = active.has(building);
-    building.mesh.visible = y !== undefined && !houseNear;
-    if (y !== undefined) building.mesh.position.y = y;
-    if (building.model) {
-      building.model.visible = y !== undefined && houseNear;
-      if (y !== undefined) { building.model.position.set(building.x, y, building.z); }
-    }
-  }
-}
 function updateRoadElevations() {
-  updateBuildingLods();
   for (const roadMesh of osmRoadMeshes) {
     const pos = roadMesh.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < roadMesh.points.length; i++) {
@@ -322,47 +354,6 @@ function loadOsmMap() {
     for (const f of map.features || []) if (f.type === 'area' && f.kind === 'tree_row' && Array.isArray(f.points)) {
       for (let i = 1; i < f.points.length; i++) { const a = f.points[i - 1] as [number, number], b = f.points[i] as [number, number], length = Math.hypot(b[0] - a[0], b[1] - a[1]), count = Math.max(1, Math.floor(length / 7)); for (let n = 0; n <= count; n++) mappedTreeLocations.push([a[0] + (b[0] - a[0]) * n / count, a[1] + (b[1] - a[1]) * n / count]); }
     }
-    for (const f of map.features || []) if (f.type === 'building' && Array.isArray(f.points) && f.points.length >= 3) {
-      const solidPoints = f.points as [number, number][];
-      buildingSolids.push({ points: solidPoints, minX: Math.min(...solidPoints.map(p => p[0])), maxX: Math.max(...solidPoints.map(p => p[0])), minZ: Math.min(...solidPoints.map(p => p[1])), maxZ: Math.max(...solidPoints.map(p => p[1])) });
-      const shape = new THREE.Shape();
-      f.points.forEach((p: [number, number], i: number) => i ? shape.lineTo(p[0], -p[1]) : shape.moveTo(p[0], -p[1])); shape.closePath();
-      const h = Number(f.height) || 3.2; const geometry = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 1 }); geometry.rotateX(-Math.PI / 2);
-      const center = f.points.reduce((a: [number, number], p: [number, number]) => [a[0] + p[0] / f.points.length, a[1] + p[1] / f.points.length], [0, 0]);
-      const hash = Math.abs(Number(f.id) || 0) % 5;
-      const tones = ['#a97d55', '#b48960', '#bd9167', '#a87a52', '#c09970'];
-      const wall = new THREE.MeshStandardMaterial({ color: tones[hash], roughness: .96 });
-      const roof = new THREE.MeshStandardMaterial({ color: tones[(hash + 2) % tones.length], roughness: .98 });
-      const mesh = new THREE.Mesh(geometry, [wall, roof]);
-      const y = terrainHeight(center[0], center[1]);
-      const buildingGroup = new THREE.Group(); buildingGroup.position.y = y ?? 0; buildingGroup.visible = y !== undefined; scene.add(buildingGroup);
-      mesh.position.y = 0; mesh.castShadow = true; mesh.receiveShadow = true; buildingGroup.add(mesh);
-      let longest = 0, edgeA = f.points[0], edgeB = f.points[1];
-      for (let i = 0; i < f.points.length; i++) {
-        const a = f.points[i], b = f.points[(i + 1) % f.points.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (length > longest) { longest = length; edgeA = a; edgeB = b; }
-      }
-      const angle = longest > .01 ? Math.atan2(edgeB[1] - edgeA[1], edgeB[0] - edgeA[0]) : 0;
-      const axisX = Math.cos(angle), axisZ = Math.sin(angle);
-      const along = solidPoints.map(p => p[0] * axisX + p[1] * axisZ), across = solidPoints.map(p => -p[0] * axisZ + p[1] * axisX);
-      osmBuildings.push({ mesh: buildingGroup, x: center[0], z: center[1], width: Math.max(...along) - Math.min(...along), depth: Math.max(...across) - Math.min(...across), height: h, angle });
-      if (longest > 2.5) {
-        const mx = (edgeA[0] + edgeB[0]) * .5, mz = (edgeA[1] + edgeB[1]) * .5;
-        const nx = -(edgeB[1] - edgeA[1]) / longest, nz = (edgeB[0] - edgeA[0]) / longest;
-        const outward = (mx - center[0]) * nx + (mz - center[1]) * nz >= 0 ? 1 : -1;
-        const faceX = mx + nx * outward * .035, faceZ = mz + nz * outward * .035;
-        const door = new THREE.Mesh(new THREE.BoxGeometry(.78, Math.min(1.9, h * .68), .065), new THREE.MeshStandardMaterial({ color: '#49382a', roughness: .9 }));
-        door.position.set(faceX, Math.min(.95, h * .34), faceZ); door.rotation.y = -angle; buildingGroup.add(door);
-        if (longest > 5) {
-          const windowMat = new THREE.MeshStandardMaterial({ color: '#3a3832', roughness: .78, metalness: .08 });
-          for (const side of [-1, 1]) {
-            const windowMesh = new THREE.Mesh(new THREE.BoxGeometry(.62, .55, .05), windowMat);
-            windowMesh.position.set(mx + Math.cos(angle) * side * Math.min(1.35, longest * .22) + nx * outward * .045, Math.min(h * .68, 2.25), mz + Math.sin(angle) * side * Math.min(1.35, longest * .22) + nz * outward * .045);
-            windowMesh.rotation.y = -angle; buildingGroup.add(windowMesh);
-          }
-        }
-      }
-    }
     for (const f of map.features || []) if (f.type === 'road' && Array.isArray(f.points) && f.points.length > 1) {
       const xs = f.points.map((p: [number, number]) => p[0]), zs = f.points.map((p: [number, number]) => p[1]);
       const road: OSMRoad = { points: f.points, width: Number(f.width) || 4, surface: String(f.surface || ''), highway: String(f.highway || ''), minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
@@ -392,16 +383,8 @@ function loadOsmMap() {
     }
     const roadCount = (map.features || []).filter(f => f.type === 'road').length;
     status.textContent = roadCount ? `COPERNICUS · ${roadCount} OSM ROADS` : 'COPERNICUS TERRAIN · OSM DATA UNAVAILABLE';
-    status.classList.add('ready');
-    configureMappedHouseModels(); updateRoadElevations(); placeMappedTrees();
-    if (vehicleHitsBuilding(jeep.position.x, jeep.position.z, yaw)) {
-      let found = false;
-      for (let radius = 3; radius <= 48 && !found; radius += 3) for (let step = 0; step < 24 && !found; step++) {
-        const angle = step / 24 * Math.PI * 2, x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
-        if (!vehicleHitsBuilding(x, z, yaw)) { jeep.position.x = spawnX = x; jeep.position.z = spawnZ = z; found = true; }
-      }
-    }
-    worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z });
+    status.classList.add('ready'); osmMapReady = true;
+    updateRoadElevations(); placeMappedTrees(); buildCustomSettlement();
     drawLocalMap(minimap, 1800); drawLocalMap(largeMap, mapRange);
     console.info('OSM map loaded:', map.source, (map.features || []).length, 'features');
   }).catch(error => console.warn('OSM map unavailable; off-road ground remains deformable:', error));
@@ -479,7 +462,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   const heights = new Float32Array(data.heights);
   terrainTiles.set(data.key, { ...data, samples: heights });
   if (terrainHeight(jeep.position.x, jeep.position.z) !== undefined) { terrainReady = true; status.textContent = 'COPERNICUS TERRAIN READY · DRIVE'; }
-  updateRoadElevations(); placeMappedTrees();
+  updateRoadElevations(); placeMappedTrees(); buildCustomSettlement();
   const subdivisions = 1;
   const cols = (data.cols - 1) * subdivisions + 1;
   const rows = (data.rows - 1) * subdivisions + 1;
@@ -696,7 +679,8 @@ async function run() {
     scene.environmentIntensity = 0.65;
   }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
   void new GLTFLoader().loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
-  void new GLTFLoader().loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; configureMappedHouseModels(); updateBuildingLods(); }).catch(error => console.warn('CC0 Indian house model unavailable; using OSM footprint-based buildings:', error));
+  void new GLTFLoader().loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
+  void new GLTFLoader().loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/off-road-4x4-vehicle.glb').then(gltf => {
     const vehicle = gltf.scene;
     const bounds = new THREE.Box3().setFromObject(vehicle);
@@ -893,6 +877,6 @@ async function run() {
   frame();
   addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
   setInterval(() => worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z }), 350);
-  setInterval(() => { drawLocalMap(minimap, 1800); if (!mapOverlay.hidden) drawLocalMap(largeMap, mapRange); updateBuildingLods(); }, 250);
+  setInterval(() => { drawLocalMap(minimap, 1800); if (!mapOverlay.hidden) drawLocalMap(largeMap, mapRange); }, 250);
 }
 void run().catch(showFatalError);
