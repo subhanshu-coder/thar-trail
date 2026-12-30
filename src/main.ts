@@ -236,6 +236,19 @@ for (const z of [-1.15, 1.15]) for (const x of [-1.02, 1.02]) {
 
 let yaw = 1.46, velocity = 0, steering = 0, cameraStyle: 'chase' | 'hood' = 'chase';
 const keys = new Set<string>();
+let audioContext: AudioContext | undefined, engineOsc: OscillatorNode | undefined, engineWhine: OscillatorNode | undefined, engineGain: GainNode | undefined;
+function startEngineAudio() {
+  if (audioContext) { void audioContext.resume(); return; }
+  audioContext = new AudioContext();
+  engineGain = audioContext.createGain(); engineGain.gain.value = .025;
+  const filter = audioContext.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420;
+  engineOsc = audioContext.createOscillator(); engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 48;
+  engineWhine = audioContext.createOscillator(); engineWhine.type = 'sine'; engineWhine.frequency.value = 90;
+  const whineGain = audioContext.createGain(); whineGain.gain.value = .14;
+  engineOsc.connect(filter); engineWhine.connect(whineGain); whineGain.connect(filter); filter.connect(engineGain); engineGain.connect(audioContext.destination);
+  engineOsc.start(); engineWhine.start();
+}
+
 const clock = new THREE.Clock();
 let renderer: THREE.WebGLRenderer | WebGPURenderer;
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -244,6 +257,7 @@ const cameraLook = new THREE.Vector3();
 const lastCamera = new THREE.Vector3();
 document.addEventListener('keydown', event => {
   keys.add(event.code);
+  if (event.code === 'KeyW' || event.code === 'KeyS') startEngineAudio();
   if (event.code === 'KeyC' && !event.repeat) {
     cameraStyle = cameraStyle === 'chase' ? 'hood' : 'chase';
     cameraMode.textContent = cameraStyle === 'chase' ? 'CHASE CAMERA · C TO CHANGE' : 'HOOD CAMERA · C TO CHANGE';
@@ -317,7 +331,14 @@ async function run() {
     camera.position.lerp(cameraGoal, 1 - Math.exp(-4.2 * dt));
     camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'chase' ? 9 : 20));
     camera.position.lerp(lastCamera, 0); lastCamera.copy(camera.position);
-    contactShadow.position.set(jeep.position.x, jeep.position.y + .025, jeep.position.z);\n    const kmh = Math.round(Math.abs(velocity) * 3.6);
+    contactShadow.position.set(jeep.position.x, jeep.position.y + .025, jeep.position.z);\n
+    if (audioContext && engineOsc && engineWhine && engineGain) {
+      const rpmNow = 850 + Math.abs(velocity) * 150 + (throttle ? 650 : 0);
+      engineOsc.frequency.setTargetAtTime(34 + rpmNow / 58, audioContext.currentTime, .04);
+      engineWhine.frequency.setTargetAtTime(65 + rpmNow / 13, audioContext.currentTime, .04);
+      engineGain.gain.setTargetAtTime(.012 + Math.abs(throttle) * .045, audioContext.currentTime, .08);
+    }
+    const kmh = Math.round(Math.abs(velocity) * 3.6);
     speedReadout.textContent = String(kmh).padStart(3, '0');
     gearReadout.textContent = throttle < 0 && velocity < 0 ? 'R' : kmh < 2 ? 'N' : String(Math.min(4, Math.max(1, Math.ceil(kmh / 24))));
     const rpm = Math.round(850 + kmh * 58 + (throttle ? 500 : 0));
