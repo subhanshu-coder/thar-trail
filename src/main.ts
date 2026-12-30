@@ -175,10 +175,7 @@ function applySandMap(file: string, assign: (texture: THREE.Texture) => void, co
     terrainMaterial.needsUpdate = true;
   }, undefined, error => console.warn('CC0 sand map unavailable:', file, error));
 }
-applySandMap('sand_01_diff_1k.jpg', texture => { terrainMaterial.map = texture; }, true);
-applySandMap('sand_01_nor_gl_1k.jpg', texture => { terrainMaterial.normalMap = texture; });
-applySandMap('sand_01_rough_1k.jpg', texture => { terrainMaterial.roughnessMap = texture; });
-applySandMap('sand_01_ao_1k.jpg', texture => { terrainMaterial.aoMap = texture; });
+// Grass starts from the procedural fallback and is replaced by the linked CC0 KTX2 maps when available.
 const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
 function surfaceDetail(x: number, z: number): number {
   const warped = x + Math.sin(z * 0.0017) * 31;
@@ -1227,21 +1224,25 @@ function activateVehicle(id: VehicleId) {
   animatedModelWheels.length = 0;
   animatedModelSteering.length = 0;
   const pivotPositions = new Map<string, THREE.Vector3>();
+  const wheelCandidates = new Map<string, THREE.Object3D[]>();
   model.traverse(object => {
-    const name = object.name.toLowerCase();
-    const wheel = name.match(/wheel[_\s-]*(fl|fr|rl|rr)/i);
-    if (wheel) {
-      const point = object.getWorldPosition(new THREE.Vector3());
-      body.worldToLocal(point);
-      const code = wheel[1].toLowerCase();
-      pivotPositions.set(code, point.clone());
-      const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
-      const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
-      animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
-    }
-    const steer = name.match(/steer[_\s-]*(fl|fr)/i);
+    const name = object.name.toLowerCase(), wheel = name.match(/wheel[_\\s-]*(fl|fr|rl|rr)/i);
+    if (wheel) { const code = wheel[1].toLowerCase(), list = wheelCandidates.get(code) || []; list.push(object); wheelCandidates.set(code, list); }
+    const steer = name.match(/steer[_\\s-]*(fl|fr)/i);
     if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
   });
+  const order = ['fl', 'fr', 'rl', 'rr'];
+  for (const code of order) {
+    const candidates = wheelCandidates.get(code) || [];
+    if (!candidates.length) continue;
+    const depth = (object: THREE.Object3D) => { let value = 0, parent = object.parent; while (parent && parent !== model) { value++; parent = parent.parent; } return value; };
+    const object = [...candidates].sort((a, b) => depth(a) - depth(b))[0];
+    const point = object.getWorldPosition(new THREE.Vector3()); body.worldToLocal(point);
+    pivotPositions.set(code, point.clone());
+    const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
+    const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
+    animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
+  }
   const order = ['fl', 'fr', 'rl', 'rr'];
   order.forEach((key, index) => {
     const point = pivotPositions.get(key);
@@ -1379,9 +1380,21 @@ async function run() {
     mode.textContent = 'WEBGL2';
   }
   const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  let ktx2Loader: KTX2Loader | undefined;
   if (renderer instanceof THREE.WebGLRenderer) {
-    const ktx2Loader = new KTX2Loader().setTranscoderPath('/assets/basis/').detectSupport(renderer);
+    ktx2Loader = new KTX2Loader().setTranscoderPath('/assets/basis/').detectSupport(renderer);
     gltfLoader.setKTX2Loader(ktx2Loader);
+    void Promise.all([
+      ktx2Loader.loadAsync('https://tevy.dev/materials/putting-green/v1/color-2k.ktx2'),
+      ktx2Loader.loadAsync('https://tevy.dev/materials/putting-green/v1/normal-2k.ktx2'),
+      ktx2Loader.loadAsync('https://tevy.dev/materials/putting-green/v1/orm-2k.ktx2')
+    ]).then(([color, normal, orm]) => {
+      [color, normal, orm].forEach(texture => { texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 8; });
+      color.colorSpace = THREE.SRGBColorSpace;
+      terrainMaterial.map = color; terrainMaterial.normalMap = normal;
+      terrainMaterial.roughnessMap = orm; terrainMaterial.aoMap = orm; terrainMaterial.metalnessMap = orm;
+      terrainMaterial.color.set('#ffffff'); terrainMaterial.needsUpdate = true;
+    }).catch(error => console.warn('CC0 Putting Green KTX2 unavailable; retaining procedural all-grass terrain:', error));
   }
   addCityMainRoad();
   void new THREE.TextureLoader().loadAsync('https://tevy.dev/skies/desert-haze/v1/2k.jpg').then(environment => {
