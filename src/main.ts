@@ -21,7 +21,7 @@ root.innerHTML = `<canvas id="view"></canvas>
       <option value="offroad-4x4">TRAIL 4×4</option>
       <option value="dune-buggy">DUNE BUGGY</option>
       <option value="pickup-truck">PICKUP TRUCK</option>
-    </select>
+    </select><small id="vehicleLoadState">LOADING MODELS</small>
   </label></div>
   <div class="hud bottom"><div class="location">RIVER BRIDGE · MAIN STREET<div>CUSTOM CITY · MOUNTAIN VALLEY</div></div><div class="help"><b>↑ / W</b> accelerate &nbsp; <b>↓ / S</b> brake/reverse &nbsp; <b>← / →</b> steer<br><b>1</b> chase &nbsp; <b>2</b> hood &nbsp; <b>3</b> side &nbsp; <b>4</b> overhead &nbsp; <b>C</b> cycle &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>
   <button id="mapToggle" class="map-toggle" type="button" aria-label="Expand local driving map"><canvas id="miniMap" width="440" height="280"></canvas><span>CITY MAP · CLICK TO EXPAND</span></button>
@@ -34,6 +34,7 @@ const gearReadout = document.querySelector<HTMLSpanElement>('#gear')!;
 const rpmReadout = document.querySelector<HTMLSpanElement>('#rpm')!;
 const rpmBar = document.querySelector<HTMLElement>('#rpmBar')!;
 const vehicleSelect = document.querySelector<HTMLSelectElement>('#vehicleSelect')!;
+const vehicleLoadState = document.querySelector<HTMLElement>('#vehicleLoadState')!;
 const mode = document.querySelector<HTMLDivElement>('#renderMode')!;
 const minimap = document.querySelector<HTMLCanvasElement>('#miniMap')!;
 const largeMap = document.querySelector<HTMLCanvasElement>('#largeMap')!;
@@ -487,7 +488,7 @@ function createRiverFlowTexture() {
     const x = random() * 512, y = random() * 512, length = 14 + random() * 84;
     ctx.beginPath(); ctx.moveTo(x, y);
     ctx.bezierCurveTo(x + (random() - .5) * 13, y + length * .3, x + (random() - .5) * 18, y + length * .72, x + (random() - .5) * 11, y + length);
-    ctx.strokeStyle = random() > .58 ? 'rgba(208,236,232,.30)' : 'rgba(22,66,83,.21)';
+    ctx.strokeStyle = random() > .58 ? 'rgba(218,244,238,.52)' : 'rgba(17,55,73,.38)';
     ctx.lineWidth = .7 + random() * 2.4; ctx.lineCap = 'round'; ctx.stroke();
   }
   const texture = new THREE.CanvasTexture(canvas);
@@ -519,8 +520,8 @@ function buildCityInfrastructure() {
     riverFlowTexture = createRiverFlowTexture();
     const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [], waterRows = 272;
     for (let i = 0; i <= waterRows; i++) {
-      const z = 820 - i * 1820 / waterRows, y = riverSurfaceAt(z);
-      waterPositions.push(-26, y, z, 26, y, z); waterUvs.push(0, i / waterRows, 2.6, i / waterRows);
+      const z = 820 - i * 1820 / waterRows, y = riverSurfaceAt(z), center = 5 * Math.sin((z - 420) * .0015) + 1.8 * Math.sin((z - 420) * .005), halfWidth = 24 + 2 * Math.sin(z * .003);
+      waterPositions.push(center - halfWidth, y, z, center + halfWidth, y, z); waterUvs.push(0, i / waterRows, 2.6, i / waterRows);
       if (i) { const k = i * 2; waterIndices.push(k - 2, k - 1, k, k - 1, k + 1, k); }
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
@@ -719,7 +720,7 @@ function activateVehicle(id: VehicleId) {
   const prototype = vehicleModelAssets.get(id);
   if (!prototype) {
     vehicleSelect.value = id;
-    status.textContent = 'LOADING ' + spec.label;
+    vehicleLoadState.textContent = 'LOADING';
     return false;
   }
   const model = prototype.clone(true);
@@ -773,10 +774,10 @@ function activateVehicle(id: VehicleId) {
   });
   vehicleSelect.value = id;
   if (animatedModelWheels.length !== 4) {
-    status.textContent = spec.label + ' LOADED · WHEEL RIG CHECK ' + animatedModelWheels.length + '/4';
+    vehicleLoadState.textContent = 'RIG CHECK ' + animatedModelWheels.length + '/4';
     console.warn('Rigged vehicle did not expose four named wheel pivots', id, animatedModelWheels.map(w => w.object.name));
   } else {
-    status.textContent = spec.label + ' READY · 4 MODEL WHEELS ANIMATED';
+    vehicleLoadState.textContent = '4 WHEELS ANIMATED';
     console.info('Active 3D vehicle:', spec.label, animatedModelWheels.map(w => w.object.name));
   }
   velocity = 0; steering = 0;
@@ -919,7 +920,7 @@ async function run() {
       if (requestedVehicleId === spec.id) activateVehicle(spec.id);
     }).catch(error => {
       console.error('Playable vehicle model failed to load:', spec.label, error);
-      if (requestedVehicleId === spec.id) status.textContent = spec.label + ' ASSET FAILED · LOCAL DEMO BODY SHOWN';
+      if (requestedVehicleId === spec.id) vehicleLoadState.textContent = 'MODEL FAILED · DEMO BODY';
     });
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
