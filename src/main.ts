@@ -672,7 +672,7 @@ for (const x of [-0.88, 0.88]) {
 box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
 box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
 const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; travel: number; travelVelocity: number }[] = [];
-const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; front: boolean; radius: number }[] = [];
+const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; front: boolean; radius: number; spin: number }[] = [];
 const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
 let riverFlowTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
@@ -833,7 +833,7 @@ async function run() {
     vehicle.traverse(object => {
       const name = object.name.toLowerCase();
       const wheel = name.match(/wheel[_\s-]*(fl|fr|rl|rr)/i);
-      if (wheel) animatedModelWheels.push({ object, baseRotation: object.rotation.x, front: wheel[1].toLowerCase().startsWith('f'), radius: .49 });
+      if (wheel) animatedModelWheels.push({ object, baseRotation: object.rotation.x, front: wheel[1].toLowerCase().startsWith('f'), radius: .49, spin: 0 });
       const steer = name.match(/steer[_\s-]*(fl|fr)/i);
       if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
     });
@@ -926,7 +926,7 @@ async function run() {
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
       wheel.spin.rotation.x -= velocity * suspensionStep / 0.49;
     });
-    for (const wheel of animatedModelWheels) wheel.object.rotation.x = wheel.baseRotation - velocity * dt / wheel.radius;
+    for (const wheel of animatedModelWheels) { wheel.spin -= velocity * dt / wheel.radius; wheel.object.rotation.x = wheel.baseRotation + wheel.spin; }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
     if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * .085 % 1);
     if (riverSurfaceGeometry) {
