@@ -701,7 +701,7 @@ async function run() {
     scene.environment = environment;
     scene.environmentIntensity = 0.65;
   }).catch(error => console.warn('CC0 HDRI unavailable; retaining physical sky:', error));
-  void new GLTFLoader().loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
+  void new GLTFLoader().loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); placeSettlementPalms(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
   void new GLTFLoader().loadAsync('/assets/date-palm-tree.glb').then(gltf => { datePalmPrototype = gltf.scene; placeSettlementPalms(); }).catch(error => console.warn('CC0 date-palm model unavailable; mapped acacia trees remain:', error));
   void new GLTFLoader().loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
   void new GLTFLoader().loadAsync('/assets/desert-adobe-house.glb').then(gltf => { adobeHousePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 desert adobe house model unavailable:', error));
