@@ -1,6 +1,6 @@
 # Thar Trail
 
-A browser driving prototype set on the real Jaisalmer–Kuldhara–Sam corridor.
+A browser driving prototype on the real Jaisalmer–Kuldhara–Sam corridor.
 
 ## Play
 
@@ -10,30 +10,31 @@ Open the [live Render build](https://thar-trail-phase1.onrender.com/).
 - **A / D** steer
 - **Space** handbrake
 - **C** switch chase and hood cameras
-- **R** reset at the Jaisalmer Fort start
+- **R** reset
 
-Click the game canvas before driving so it receives keyboard input. The HUD reports speed, gear, engine RPM, terrain source, and renderer.
+Click the game canvas before driving so it receives keyboard input.
 
 ## Current implementation
 
 - Vite + TypeScript, Three.js WebGPU renderer with WebGL2 fallback.
-- Local streamed Copernicus GLO-30 elevation tiles, converted at build time into metre-scaled terrain. The worker loads and unloads terrain around the jeep.
-- One original, unbranded open-top jeep with visible wheels and steering, terrain height sampling at the four wheels, body pitch/roll, keyboard driving, chase/hood views, HUD, and synthesized engine tone.
-- Subdivided terrain mesh with wind-aligned procedural dune ridges that continue into the terrain height sampler, Poly Haven Sand 01 diffuse/normal/roughness/AO maps, Poly Haven Rogland Overcast HDRI for environment lighting, a procedural daylight sky, cloud sprites, soft shadows, and ACES tone mapping.
-- WebGPU motion blur on the WebGPU renderer. WebGL2 fallback renders without the WebGPU post-processing pass.
-- A low-visibility dust wake from the rear wheels while accelerating, smaller HUD, and slower acceleration/steering response.
+- Local streamed Copernicus GLO-30 elevation tiles, converted at build time into metre-scaled terrain. The terrain worker loads and unloads tiles around the jeep.
+- A CC0 open-top off-road 4×4 GLB with embedded PBR textures, scaled as the game jeep. It is a static visual mesh: its wheels do not steer or articulate.
+- 120 Hz fixed-step custom vehicle updates on the main thread, four terrain height samples, spring-damper wheel travel, body pitch/roll, basic keyboard driving, chase/hood views, HUD, and synthesized engine tone.
+- Subdivided terrain with wind-aligned procedural dune ridges and matching procedural height detail. Tyres lay persistent shallow ruts into the local sand mesh and height sampler.
+- CC0 Poly Haven Sand 01 diffuse, OpenGL normal, roughness, and AO maps; CC0 Poly Haven Rogland Overcast HDRI for environment lighting; physical daylight sky; soft shadow maps; ACES tone mapping.
+- WebGPU screen-space motion blur and raymarched god rays. The WebGL2 fallback renders without these WebGPU post-processing effects.
+- A simple GPU-drawn dust point trail while accelerating.
 
-This is an early driving prototype. The current vehicle motion is still a lightweight custom approximation. It does not yet use Rapier or a dedicated 120 Hz physics worker. Wheel samples provide a spring-like body response, but the GLB's wheels do not steer or articulate and there is no proper tyre-slip model, surface grip model, or vehicle damage. Terrain still uses Copernicus's 30 m source and the fine dune relief is procedural; tyre ruts and persistent deformation are not implemented. GPU-style dust points are a simple prototype, not a full particle simulation. Volumetric light shafts and camera/object motion blur are not implemented; the current motion blur is a WebGPU screen-space pass. The lighting is an early pass and has not been measured or validated at 60 FPS on a mid-range laptop.
+## Still missing
 
-## Not implemented yet
+- Rapier, physics on a Web Worker, complete suspension/contact simulation, tyre slip, surface-dependent grip and rolling resistance, damage, winch, pressure controls, and digging/stuck behaviour.
+- OSM roads, buildings, land use, road flattening, and road material classification.
+- Full sand deformation beyond shallow persistent ruts; wind/weather-dependent particle simulation and layered audio.
+- Cascaded shadows, screen-space AO, heat haze, bloom, a color-grading LUT, and performance presets.
+- Five vehicle handling variants and a garage, landmarks, vegetation, wildlife, checkpoint/rally and dune-climb modes, minimap, gamepad, pause/settings, and optimization.
+- Verified 60 FPS at 1080p on a mid-range laptop.
 
-- OpenStreetMap roads, buildings, and land use; road surface classification.
-- Fine procedural dunes, rocks, gravel, tyre deformation, dust/roost particles, winch, and tyre pressure.
-- HDRI environment, full time-of-day cycle, cascaded shadows, SSAO, volumetric shafts, heat haze, motion blur, bloom, and LUT controls.
-- Five-vehicle garage, distinct vehicle setups, layered engine/tyre/wind audio, landmarks, vegetation, wildlife, rally/checkpoint and dune-climb modes, minimap, gamepad, pause/settings, and graphics presets.
-- Performance profiling or a verified 60 FPS at 1080p.
-
-These are remaining production tasks, not features represented by the current build. The game should be tested in phases as they are implemented.
+The current result is still a prototype and has not been proven photorealistic. The HDRI and terrain maps are real CC0 assets, but not every visual effect from the request is present. The car's visual model and physics model are not yet integrated at the wheel level.
 
 ## Development
 
@@ -42,4 +43,4 @@ npm install
 npm run dev
 ```
 
-The build-time terrain preparation script creates the local corridor tiles from Copernicus GLO-30 data. See the repository scripts and [CREDITS.md](CREDITS.md) for the data source and attribution.
+The build prepares the CC0 vehicle, HDRI, sand maps, and local terrain tiles. Sources and licenses are listed in [CREDITS.md](CREDITS.md).
