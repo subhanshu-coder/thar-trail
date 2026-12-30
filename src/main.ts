@@ -239,7 +239,7 @@ function addHouseCollision(x: number, z: number, halfW: number, halfD: number, a
   buildingSolids.push({ points, minX: Math.min(...points.map(p => p[0])), maxX: Math.max(...points.map(p => p[0])), minZ: Math.min(...points.map(p => p[1])), maxZ: Math.max(...points.map(p => p[1])) });
 }
 function buildCustomSettlement() {
-  if (customSettlementBuilt || !osmMapReady || !terrainReady || (!housePrototype && !haveliPrototype)) return;
+  if (customSettlementBuilt || !osmMapReady || !terrainReady || !housePrototype || !haveliPrototype) return;
   const houseBox = housePrototype ? new THREE.Box3().setFromObject(housePrototype) : undefined;
   const haveliBox = haveliPrototype ? new THREE.Box3().setFromObject(haveliPrototype) : undefined;
   const houseSize = houseBox?.getSize(new THREE.Vector3()), haveliSize = haveliBox?.getSize(new THREE.Vector3());
