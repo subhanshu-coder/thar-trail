@@ -174,34 +174,38 @@ const buildingSolids: BuildingSolid[] = [];
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
 let treePrototype: THREE.Object3D | undefined;
-function vehicleHitsBuilding(x: number, z: number, heading: number) {
+function vehicleCollisionPush(x: number, z: number, heading: number): { x: number; z: number } | undefined {
   const forward: [number, number] = [-Math.sin(heading), -Math.cos(heading)];
   const right: [number, number] = [-forward[1], forward[0]];
-  const halfWidth = 1.03, halfLength = 1.8;
+  const halfWidth = .92, halfLength = 1.65;
   const car: [number, number][] = [
     [x + forward[0] * halfLength - right[0] * halfWidth, z + forward[1] * halfLength - right[1] * halfWidth],
     [x + forward[0] * halfLength + right[0] * halfWidth, z + forward[1] * halfLength + right[1] * halfWidth],
     [x - forward[0] * halfLength + right[0] * halfWidth, z - forward[1] * halfLength + right[1] * halfWidth],
     [x - forward[0] * halfLength - right[0] * halfWidth, z - forward[1] * halfLength - right[1] * halfWidth]
   ];
+  let best: { x: number; z: number } | undefined, bestOverlap = Infinity;
   for (const building of buildingSolids) {
-    if (building.maxX < x - 2.2 || building.minX > x + 2.2 || building.maxZ < z - 2.2 || building.minZ > z + 2.2) continue;
+    if (building.maxX < x - 2.1 || building.minX > x + 2.1 || building.maxZ < z - 2.1 || building.minZ > z + 2.1) continue;
     const axes: [number, number][] = [forward, right];
     for (let i = 0; i < building.points.length; i++) {
       const a = building.points[i], b = building.points[(i + 1) % building.points.length], dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
       if (len > .001) axes.push([-dz / len, dx / len]);
     }
-    let separated = false;
+    let separated = false, smallest = Infinity, pushAxis: [number, number] = right, pushSign = 1;
     for (const axis of axes) {
       let carMin = Infinity, carMax = -Infinity, buildingMin = Infinity, buildingMax = -Infinity;
       for (const p of car) { const d = p[0] * axis[0] + p[1] * axis[1]; carMin = Math.min(carMin, d); carMax = Math.max(carMax, d); }
       for (const p of building.points) { const d = p[0] * axis[0] + p[1] * axis[1]; buildingMin = Math.min(buildingMin, d); buildingMax = Math.max(buildingMax, d); }
       if (carMax < buildingMin || buildingMax < carMin) { separated = true; break; }
+      const overlap = Math.min(carMax, buildingMax) - Math.max(carMin, buildingMin);
+      if (overlap < smallest) { smallest = overlap; pushAxis = axis; pushSign = (carMin + carMax) >= (buildingMin + buildingMax) ? 1 : -1; }
     }
-    if (!separated) return true;
+    if (!separated && smallest < bestOverlap) { bestOverlap = smallest; best = { x: pushAxis[0] * pushSign * (smallest + .08), z: pushAxis[1] * pushSign * (smallest + .08) }; }
   }
-  return false;
+  return best;
 }
+function vehicleHitsBuilding(x: number, z: number, heading: number) { return vehicleCollisionPush(x, z, heading) !== undefined; }
 function placeMappedTrees() {
   if (!treePrototype) return;
   for (let i = 0; i < mappedTreeLocations.length; i++) {
@@ -734,12 +738,16 @@ async function run() {
       const nextX = jeep.position.x - Math.sin(yaw) * velocity * fixedStep;
       const nextZ = jeep.position.z - Math.cos(yaw) * velocity * fixedStep;
       if (terrainHeight(nextX, nextZ) === undefined) { velocity *= .72; }
-      else if (vehicleHitsBuilding(nextX, nextZ, yaw)) {
-        const hitSpeed = Math.abs(velocity);
-        velocity = -Math.sign(velocity) * Math.max(.15, hitSpeed * .18);
-        impactKick = Math.max(impactKick, Math.min(.34, hitSpeed * .013));
-        if (impactCooldown <= 0) { playImpactAudio(Math.min(1, hitSpeed / 18)); impactCooldown = .28; }
-      } else { jeep.position.x = nextX; jeep.position.z = nextZ; }
+      else {
+        const push = vehicleCollisionPush(nextX, nextZ, yaw);
+        if (push) {
+          const hitSpeed = Math.abs(velocity);
+          jeep.position.x = nextX + push.x; jeep.position.z = nextZ + push.z;
+          velocity = -Math.sign(velocity) * Math.max(.9, hitSpeed * .22);
+          impactKick = Math.max(impactKick, Math.min(.34, hitSpeed * .013));
+          if (impactCooldown <= 0) { playImpactAudio(Math.min(1, hitSpeed / 18)); impactCooldown = .28; }
+        } else { jeep.position.x = nextX; jeep.position.z = nextZ; }
+      }
       physicsAccumulator -= fixedStep;
     }
     jeep.rotation.y = yaw;
