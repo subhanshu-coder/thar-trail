@@ -1,9 +1,10 @@
 # Credits
 
-- OpenStreetMap contributors — interactive map data and raster map display; © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). The map UI displays attribution. Raster tiles are loaded from the OpenStreetMap public tile service and are subject to its [Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/).
-- Copernicus DEM GLO-30 — planned terrain source for a later phase; no DEM data bundled. Follow attribution and usage terms for the distribution channel used.
+- Copernicus DEM GLO-30 — real terrain elevation source. Required attribution: “Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.” The source is published through the [AWS Open Data Registry](https://registry.opendata.aws/copernicus-dem/) and licensed under the [Copernicus DEM terms](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM).
+- OpenStreetMap contributors — planned roads, buildings, and land use; © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Phase 1 terrain view does not currently load OSM data.
 - Jaisalmer Fort coordinate — Government of India, National Monuments Authority, [protected monument report](https://www.nma.gov.in/showfile.php?lang=1&level=1&lid=1737&ls_id=1418&nma_type=0#page=8).
 - Kuldhara coordinate reference — [Mapcarta](https://mapcarta.com/N3906003626).
-- Sam town coordinate reference — [Sam, Jaisalmer](https://en.wikipedia.org/wiki/Sam%2C_Jaisalmer).
-- Three.js — MIT license; retained terrain prototype dependency, not currently loaded by the map preview.
-- No third-party images, sounds, models, or material textures included.
+- Sam coordinate reference — [Sam, Jaisalmer](https://en.wikipedia.org/wiki/Sam%2C_Jaisalmer).
+- Three.js — MIT license.
+- geotiff.js — MIT license.
+- No third-party image, model, texture, or audio assets are included.
