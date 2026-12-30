@@ -19,7 +19,7 @@ Click the game canvas before driving so it receives keyboard input. Click the co
 - Fictional mountain and valley terrain is generated in a Web Worker and streamed in seamless tiles around the jeep. No Jaisalmer, Rajasthan, Copernicus or OSM map data is used for the shipped world.
 - The straight main street, dam, river and waterfall use original 3D scene geometry; a CC0 stone arch bridge model sits at the crossing.
 - Thirty or more larger 3D house instances are arranged in rows beside the main street, using three licensed house models scaled by target building height. Smaller acacias and date palms are placed around the city. The playable off-road vehicle is a CC0 open-frame buggy; its four named wheel pivots and front steering pivots are animated in place, so its own tyres stay attached to the chassis.
-- A different unbranded open-top 4×4 model, with static wheel patches removed where needed and four animated wheels, suspension travel, a fixed 120 Hz update loop, vehicle cameras, HUD, map, impact response, ruts, dust, and synthesized engine tone.
+- The CC0 open-frame buggy's four named wheel pivots spin continuously from vehicle speed and its front steering pivots follow input; the same setup includes suspension travel, 120 Hz vehicle updates, cameras, HUD, map, impacts, persistent ruts, dust, and synthesized engine tone.
 - CC0 Poly Haven sand maps and Rogland Overcast HDRI. WebGPU motion blur and god rays are optional; WebGL2 remains the default.
 
 ## Still missing
