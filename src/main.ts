@@ -1,35 +1,69 @@
 import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
+import { Sky } from 'three/addons/objects/Sky.js';
 import './style.css';
 
 type TileMessage = { type: 'tile'; key: string; x: number; z: number; cols: number; rows: number; heights: ArrayBuffer; spacingX: number; spacingZ: number; originElevation: number };
 type WorkerMessage = TileMessage | { type: 'remove'; keys: string[] } | { type: 'ready'; source: string; originElevation: number } | { type: 'error'; message: string };
+type TerrainTile = TileMessage & { samples: Float32Array };
 
 const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `<canvas id="view"></canvas>
-  <div class="hud top"><div class="brand"><span>RAJASTHAN · INDIA</span><b>THAR TRAIL</b><small>PHASE 01 · REAL TERRAIN</small></div><div id="status" class="status">CONNECTING TO COPERNICUS GLO-30…</div></div>
-  <div class="hud bottom"><div class="location">JAISALMER FORT<div>26°54′46.6″ N · 70°54′45.0″ E</div></div><div class="help"><b>W A S D</b> move &nbsp; <b>SHIFT</b> fast &nbsp; <b>Q / E</b> altitude<br>Click view · mouse look · <b>R</b> return to start · <b>ESC</b> release</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>`;
+  <div class="hud top"><div class="brand"><span>RAJASTHAN · INDIA</span><b>THAR TRAIL</b><small>JAISALMER · OFF-ROAD TEST DRIVE</small></div><div class="status-stack"><div id="status" class="status">CONNECTING TO COPERNICUS GLO-30…</div><div id="cameraMode" class="status mode">CHASE CAMERA · C TO CHANGE</div></div></div>
+  <div class="hud vehicle-hud"><div class="speed"><strong id="speed">000</strong><span>KM/H</span></div><div class="gear"><b id="gear">N</b><small>GEAR</small></div><div class="rpm"><div>ENGINE RPM <span id="rpm">850</span></div><div class="rpm-track"><i id="rpmBar"></i></div></div><div class="vehicle-name">4×4 DESERT JEEP</div></div>
+  <div class="hud bottom"><div class="location">JAISALMER FORT<div>26°54′46.6″ N · 70°54′45.0″ E</div></div><div class="help"><b>W</b> accelerate &nbsp; <b>S</b> brake/reverse &nbsp; <b>A / D</b> steer<br><b>SPACE</b> handbrake &nbsp; <b>C</b> chase/hood view &nbsp; <b>R</b> reset</div><div id="renderMode" class="render-mode">STARTING RENDERER</div></div>`;
 
 const status = document.querySelector<HTMLDivElement>('#status')!;
+const cameraMode = document.querySelector<HTMLDivElement>('#cameraMode')!;
+const speedReadout = document.querySelector<HTMLSpanElement>('#speed')!;
+const gearReadout = document.querySelector<HTMLSpanElement>('#gear')!;
+const rpmReadout = document.querySelector<HTMLSpanElement>('#rpm')!;
+const rpmBar = document.querySelector<HTMLElement>('#rpmBar')!;
 const mode = document.querySelector<HTMLDivElement>('#renderMode')!;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#c79462');
-scene.fog = new THREE.FogExp2('#c79462', 0.000085);
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 1, 50000);
-const start = new THREE.Vector3(0, 240, 520);
-camera.position.copy(start);
-scene.add(new THREE.HemisphereLight(0xffe6c4, 0x594637, 2.1));
-const sun = new THREE.DirectionalLight(0xffd2a0, 3.0);
-sun.position.set(-1700, 2300, -1000);
+scene.background = new THREE.Color('#d8a46f');
+scene.fog = new THREE.FogExp2('#d9aa7b', 0.000027);
+const sky = new Sky();
+sky.scale.setScalar(120000);
+sky.material.uniforms.turbidity.value = 7;
+sky.material.uniforms.rayleigh.value = 2.4;
+sky.material.uniforms.mieCoefficient.value = 0.004;
+sky.material.uniforms.mieDirectionalG.value = 0.82;
+const sunVector = new THREE.Vector3();
+sunVector.setFromSphericalCoords(1, THREE.MathUtils.degToRad(78), THREE.MathUtils.degToRad(210));
+sky.material.uniforms.sunPosition.value.copy(sunVector);
+scene.add(sky);
+const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.5, 35000);
+scene.add(new THREE.HemisphereLight(0xffe5c5, 0x695343, 1.35));
+const sun = new THREE.DirectionalLight(0xffd8a5, 3.5);
+sun.position.copy(sunVector.clone().multiplyScalar(5000));
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -50; sun.shadow.camera.right = 50; sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
+sun.shadow.bias = -0.0002;
 scene.add(sun);
 
 const meshes = new Map<string, THREE.Mesh>();
-const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+const terrainTiles = new Map<string, TerrainTile>();
+const terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
 const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
+function terrainHeight(x: number, z: number): number | undefined {
+  for (const tile of terrainTiles.values()) {
+    const gx = (x - tile.x) / tile.spacingX, gz = (z - tile.z) / tile.spacingZ;
+    if (gx < 0 || gz < 0 || gx > tile.cols - 1 || gz > tile.rows - 1) continue;
+    const x0 = Math.min(tile.cols - 2, Math.floor(gx)), z0 = Math.min(tile.rows - 2, Math.floor(gz));
+    const fx = gx - x0, fz = gz - z0;
+    const a = tile.samples[z0 * tile.cols + x0], b = tile.samples[z0 * tile.cols + x0 + 1];
+    const c = tile.samples[(z0 + 1) * tile.cols + x0], d = tile.samples[(z0 + 1) * tile.cols + x0 + 1];
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(c, d, fx), fz) - tile.originElevation;
+  }
+  return undefined;
+}
 worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   if (data.type === 'ready') {
-    status.textContent = `STREAMING ${data.source} · SOURCE TILE N26 E070 · 30 M`;
-    worker.postMessage({ type: 'camera', x: camera.position.x, z: camera.position.z });
+    status.textContent = `COPERNICUS GLO-30 · LOCAL STREAM · 30 M`;
+    status.classList.add('ready');
+    worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z });
     return;
   }
   if (data.type === 'error') {
@@ -39,20 +73,20 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   if (data.type === 'remove') {
     for (const key of data.keys) {
+      terrainTiles.delete(key);
       const mesh = meshes.get(key);
       if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); meshes.delete(key); }
     }
     return;
   }
   const heights = new Float32Array(data.heights);
+  terrainTiles.set(data.key, { ...data, samples: heights });
   const positions = new Float32Array(heights.length * 3);
-  const uvs = new Float32Array(heights.length * 2);
   for (let j = 0; j < data.rows; j++) for (let i = 0; i < data.cols; i++) {
     const k = j * data.cols + i;
     positions[k * 3] = data.x + i * data.spacingX;
     positions[k * 3 + 1] = heights[k] - data.originElevation;
     positions[k * 3 + 2] = data.z + j * data.spacingZ;
-    uvs[k * 2] = i / (data.cols - 1); uvs[k * 2 + 1] = j / (data.rows - 1);
   }
   const indices = new Uint32Array((data.cols - 1) * (data.rows - 1) * 6);
   let at = 0;
@@ -62,7 +96,6 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   const normals = geometry.getAttribute('normal');
@@ -76,35 +109,83 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.Mesh(geometry, terrainMaterial);
+  mesh.receiveShadow = true;
   mesh.frustumCulled = true;
-  mesh.userData.tileKey = data.key;
   meshes.set(data.key, mesh); scene.add(mesh);
 };
-worker.postMessage({ type: 'init', localBase: '/terrain', remoteUrl: 'https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N26_00_E070_00_DEM/Copernicus_DSM_COG_10_N26_00_E070_00_DEM.tif', origin: { lat: 26.912936, lon: 70.912508 } });
+worker.postMessage({ type: 'init', localBase: '/terrain', remoteUrl: '', origin: { lat: 26.912936, lon: 70.912508 } });
 
-let yaw = 0, pitch = -0.34, locked = false;
+const jeep = new THREE.Group();
+scene.add(jeep);
+const body = new THREE.Group();
+jeep.add(body);
+const paint = new THREE.MeshStandardMaterial({ color: '#b97d3f', roughness: 0.68, metalness: 0.08 });
+const darkPaint = new THREE.MeshStandardMaterial({ color: '#252729', roughness: 0.72, metalness: 0.14 });
+const rubber = new THREE.MeshStandardMaterial({ color: '#171818', roughness: 0.96 });
+const glass = new THREE.MeshStandardMaterial({ color: '#9ab4bd', roughness: 0.18, metalness: 0.08, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+const chrome = new THREE.MeshStandardMaterial({ color: '#a8a398', roughness: 0.26, metalness: 0.75 });
+const lamp = new THREE.MeshStandardMaterial({ color: '#fff0ca', emissive: '#eabf79', emissiveIntensity: 0.7, roughness: 0.28 });
+function box(parent: THREE.Object3D, name: string, size: [number, number, number], pos: [number, number, number], material: THREE.Material) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+  mesh.name = name; mesh.position.set(...pos); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
+  return mesh;
+}
+box(body, 'ladder-frame chassis', [1.8, 0.22, 3.2], [0, 0.63, 0], darkPaint);
+box(body, 'desert jeep body', [1.92, 0.55, 3.45], [0, 1.08, 0], paint);
+box(body, 'flat hood', [1.83, 0.2, 1.25], [0, 1.42, -1.25], paint);
+box(body, 'front grille', [0.7, 0.42, 0.08], [0, 1.18, -1.76], darkPaint);
+box(body, 'front bumper', [2.15, 0.16, 0.2], [0, 0.77, -1.84], chrome);
+box(body, 'rear bumper', [2.05, 0.15, 0.18], [0, 0.76, 1.79], darkPaint);
+box(body, 'dashboard', [1.68, 0.18, 0.25], [0, 1.45, -0.2], darkPaint);
+box(body, 'windscreen', [1.72, 0.83, 0.035], [0, 1.91, -0.58], glass).rotation.x = -0.16;
+for (const x of [-0.88, 0.88]) {
+  box(body, 'windshield pillar', [0.07, 0.92, 0.08], [x, 1.91, -0.58], darkPaint).rotation.x = -0.16;
+  box(body, 'roll cage rear post', [0.08, 1.12, 0.08], [x, 1.78, 1.05], darkPaint).rotation.x = -0.08;
+  box(body, 'roll cage roof rail', [0.08, 0.08, 1.65], [x, 2.34, 0.25], darkPaint);
+  box(body, 'seat back', [0.66, 0.62, 0.16], [x * 0.43, 1.46, 0.47], darkPaint);
+  box(body, 'seat cushion', [0.68, 0.14, 0.58], [x * 0.43, 1.2, 0.2], darkPaint);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), lamp);
+  head.position.set(x * 0.8, 1.33, -1.81); body.add(head);
+}
+box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
+box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
+const wheels: { pivot: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; travel: number }[] = [];
+for (const z of [-1.15, 1.15]) for (const x of [-1.02, 1.02]) {
+  const pivot = new THREE.Group(); pivot.position.set(x, 0.54, z); body.add(pivot);
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.32, 24), rubber);
+  tire.rotation.z = Math.PI / 2; tire.castShadow = true; pivot.add(tire);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.34, 16), chrome);
+  hub.rotation.z = Math.PI / 2; pivot.add(hub);
+  wheels.push({ pivot, tire, front: z < 0, x, z, travel: 0 });
+}
+
+let yaw = 0, velocity = 0, steering = 0, cameraStyle: 'chase' | 'hood' = 'chase';
 const keys = new Set<string>();
 const clock = new THREE.Clock();
 let renderer: THREE.WebGLRenderer | WebGPURenderer;
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
-
-canvas.addEventListener('click', () => canvas.requestPointerLock());
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
-document.addEventListener('mousemove', event => {
-  if (!locked) return;
-  yaw -= event.movementX * 0.002;
-  pitch = THREE.MathUtils.clamp(pitch - event.movementY * 0.0018, -1.35, 0.3);
+const cameraGoal = new THREE.Vector3();
+const cameraLook = new THREE.Vector3();
+const lastCamera = new THREE.Vector3();
+document.addEventListener('keydown', event => {
+  keys.add(event.code);
+  if (event.code === 'KeyC' && !event.repeat) {
+    cameraStyle = cameraStyle === 'chase' ? 'hood' : 'chase';
+    cameraMode.textContent = cameraStyle === 'chase' ? 'CHASE CAMERA · C TO CHANGE' : 'HOOD CAMERA · C TO CHANGE';
+  }
+  if (event.code === 'KeyR') { jeep.position.set(0, 0, 0); yaw = 0; velocity = 0; steering = 0; }
 });
-document.addEventListener('keydown', event => { keys.add(event.code); if (event.code === 'KeyR') camera.position.copy(start); });
 document.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
 
+function wheelWorldPosition(wheel: typeof wheels[number]) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return { x: jeep.position.x + wheel.x * c - wheel.z * s, z: jeep.position.z + wheel.x * s + wheel.z * c };
+}
 async function run() {
   try {
     const gpu = new WebGPURenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    await gpu.init();
-    renderer = gpu;
-    mode.textContent = 'WEBGPU';
+    await gpu.init(); renderer = gpu; mode.textContent = 'WEBGPU';
   } catch {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     mode.textContent = 'WEBGL2 FALLBACK';
@@ -113,23 +194,69 @@ async function run() {
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   function frame() {
     requestAnimationFrame(frame);
-    const dt = Math.min(clock.getDelta(), 0.05), speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 700 : 260;
+    const dt = Math.min(clock.getDelta(), 0.04);
+    const throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+    const handbrake = keys.has('Space');
+    if (throttle !== 0) velocity += throttle * (throttle > 0 || velocity < 0 ? 8.5 : 16) * dt;
+    else velocity *= Math.exp(-(handbrake ? 5.5 : 1.0) * dt);
+    if (handbrake && throttle === 0) velocity *= Math.exp(-5 * dt);
+    velocity = THREE.MathUtils.clamp(velocity, -7, 34);
+    const steerInput = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
+    steering = THREE.MathUtils.damp(steering, steerInput, 8, dt);
+    yaw += steering * THREE.MathUtils.clamp(Math.abs(velocity) / 5, 0, 1.35) * Math.sign(velocity || 1) * dt;
+    jeep.position.x += -Math.sin(yaw) * velocity * dt;
+    jeep.position.z += -Math.cos(yaw) * velocity * dt;
+    jeep.rotation.y = yaw;
+
+    const groundHeights = wheels.map(wheel => {
+      const p = wheelWorldPosition(wheel);
+      return terrainHeight(p.x, p.z) ?? terrainHeight(jeep.position.x, jeep.position.z) ?? 0;
+    });
+    const ground = groundHeights.reduce((sum, value) => sum + value, 0) / groundHeights.length;
+    jeep.position.y = THREE.MathUtils.damp(jeep.position.y, ground, 12, dt);
+    const left = (groundHeights[0] + groundHeights[2]) * 0.5;
+    const right = (groundHeights[1] + groundHeights[3]) * 0.5;
+    const front = (groundHeights[0] + groundHeights[1]) * 0.5;
+    const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
+    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp((right - left) * 0.18, -0.2, 0.2), 7, dt);
+    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp((front - rear) * 0.16, -0.2, 0.2) + throttle * -0.025, 7, dt);
+    wheels.forEach((wheel, i) => {
+      const offset = groundHeights[i] - ground;
+      wheel.pivot.position.y = 0.54 + offset * 0.72;
+      wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
+      wheel.tire.rotation.x -= velocity * dt / 0.48;
+    });
+
     const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-    if (keys.has('KeyW')) camera.position.addScaledVector(forward, speed * dt);
-    if (keys.has('KeyS')) camera.position.addScaledVector(forward, -speed * dt);
-    if (keys.has('KeyA')) camera.position.addScaledVector(right, -speed * dt);
-    if (keys.has('KeyD')) camera.position.addScaledVector(right, speed * dt);
-    if (keys.has('KeyQ')) camera.position.y -= speed * dt;
-    if (keys.has('KeyE')) camera.position.y += speed * dt;
-    camera.rotation.order = 'YXZ'; camera.rotation.set(pitch, yaw, 0);
+    cameraLook.copy(jeep.position).add(new THREE.Vector3(0, cameraStyle === 'chase' ? 1.2 : 1.85, 0));
+    if (cameraStyle === 'chase') {
+      cameraGoal.copy(jeep.position).addScaledVector(forward, -7.5).add(new THREE.Vector3(0, 3.25, 0));
+    } else {
+      cameraGoal.copy(jeep.position).addScaledVector(forward, 0.4).add(new THREE.Vector3(0, 1.85, 0));
+    }
+    camera.position.lerp(cameraGoal, 1 - Math.exp(-4.2 * dt));
+    camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'chase' ? 9 : 20));
+    camera.position.lerp(lastCamera, 0); lastCamera.copy(camera.position);
+    const kmh = Math.round(Math.abs(velocity) * 3.6);
+    speedReadout.textContent = String(kmh).padStart(3, '0');
+    gearReadout.textContent = throttle < 0 && velocity < 0 ? 'R' : kmh < 2 ? 'N' : String(Math.min(4, Math.max(1, Math.ceil(kmh / 24))));
+    const rpm = Math.round(850 + kmh * 58 + (throttle ? 500 : 0));
+    rpmReadout.textContent = String(Math.min(6200, rpm));
+    rpmBar.style.width = `${Math.min(100, rpm / 62)}%`;
+    if (Math.abs(jeep.position.x - lastCamera.x) > 80 || Math.abs(jeep.position.z - lastCamera.z) > 80) {
+      worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z });
+    }
     renderer.render(scene, camera);
   }
+  camera.position.set(0, 4, 8);
+  camera.lookAt(0, 1, -5);
   frame();
   addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-  setInterval(() => worker.postMessage({ type: 'camera', x: camera.position.x, z: camera.position.z }), 350);
+  setInterval(() => worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z }), 350);
 }
 void run();
