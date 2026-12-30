@@ -729,43 +729,77 @@ function buildBridgeGroundSupports() {
   if (!cityInfrastructureBuilt || bridgeSupportsBuilt || bridgeDeckY <= 0) return;
   const material = new THREE.MeshStandardMaterial({ color: '#756b5e', roughness: .96, metalness: 0 });
   const footingMaterial = new THREE.MeshStandardMaterial({ color: '#625a50', roughness: .98, metalness: 0 });
-  const pierGeometry = new THREE.BoxGeometry(2.6, 1, 2.8);
-  const capGeometry = new THREE.BoxGeometry(3.3, .7, 14.8);
+  const pierGeometry = new THREE.BoxGeometry(2.8, 1, 2.6), capGeometry = new THREE.BoxGeometry(14.8, .7, 3.3);
   for (const side of [-1, 1]) {
+    const bridgeZ = side * 33.5;
     let minGround = Infinity;
-    for (const z of [-5.1, 5.1]) minGround = Math.min(minGround, terrainHeight(side * 33.5, z) ?? terrainHeight(side * 33.5, 0) ?? bridgeDeckY - 2);
+    for (const x of [-5.1, 5.1]) minGround = Math.min(minGround, terrainHeight(x, bridgeZ) ?? terrainHeight(0, bridgeZ) ?? bridgeDeckY - 2);
     const cap = new THREE.Mesh(capGeometry, footingMaterial);
-    cap.position.set(side * 33.5, bridgeDeckY - .38, 0); cap.castShadow = true; cap.receiveShadow = true; scene.add(cap);
-    for (const z of [-5.1, 5.1]) {
-      const ground = terrainHeight(side * 33.5, z) ?? minGround;
-      const height = Math.max(.8, bridgeDeckY - ground - .72);
+    cap.position.set(0, bridgeDeckY - .38, bridgeZ); cap.castShadow = true; cap.receiveShadow = true; scene.add(cap);
+    for (const x of [-5.1, 5.1]) {
+      const ground = terrainHeight(x, bridgeZ) ?? minGround, height = Math.max(.8, bridgeDeckY - ground - .72);
       const pier = new THREE.Mesh(pierGeometry, material);
-      pier.scale.y = height; pier.position.set(side * 33.5, ground + height * .5, z);
+      pier.scale.y = height; pier.position.set(x, ground + height * .5, bridgeZ);
       pier.castShadow = true; pier.receiveShadow = true; scene.add(pier);
     }
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(5.5, .45, 17), material);
-    apron.position.set(side * 36.25, bridgeDeckY - .23, 0); apron.castShadow = true; apron.receiveShadow = true; scene.add(apron);
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(17, .45, 5.5), material);
+    apron.position.set(0, bridgeDeckY - .23, side * 36.25); apron.castShadow = true; apron.receiveShadow = true; scene.add(apron);
   }
   bridgeSupportsBuilt = true;
 }
-function buildExpressRoadSections() {
-  if (!cityInfrastructureBuilt || !expressRoadPrototype || expressRoadTilesBuilt) return;
-  const bounds = new THREE.Box3().setFromObject(expressRoadPrototype);
-  const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
-  const sx = 16 / Math.max(.01, size.x), sz = 12 / Math.max(.01, size.z);
-  for (let x = -216; x <= 216; x += 16) {
-    const y0 = bridgeSurfaceHeight(x, 0) ?? terrainHeight(x, 0) ?? bridgeDeckY;
-    const left = bridgeSurfaceHeight(x - 1, 0) ?? y0, right = bridgeSurfaceHeight(x + 1, 0) ?? y0;
-    const tile = new THREE.Group();
-    tile.position.set(x, y0 + .085, 0);
-    tile.rotation.z = Math.atan2(right - left, 2);
-    const model = expressRoadPrototype.clone(true);
-    model.scale.set(sx, 1, sz);
-    model.position.set(-center.x * sx, -bounds.min.y, -center.z * sz);
-    markLinkedModel(model); tile.add(model); scene.add(tile);
+function createRepeatedBatches(prototype: THREE.Object3D, capacity: number, centered: boolean, target: RepeatedModelBatch[]) {
+  if (target.length) return;
+  prototype.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(prototype), center = bounds.getCenter(new THREE.Vector3());
+  const shift = centered ? new THREE.Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z) : new THREE.Matrix4();
+  prototype.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const mesh = new THREE.InstancedMesh(node.geometry, node.material, capacity);
+    mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+    target.push({ mesh, sourceMatrix: shift.clone().multiply(node.matrixWorld), count: 0 });
+  });
+}
+function appendRepeatedModel(batches: RepeatedModelBatch[], transform: THREE.Matrix4) {
+  const matrix = new THREE.Matrix4();
+  for (const item of batches) {
+    if (item.count >= item.mesh.instanceMatrix.count) continue;
+    matrix.multiplyMatrices(transform, item.sourceMatrix);
+    item.mesh.setMatrixAt(item.count, matrix);
+    item.count++; item.mesh.count = item.count; item.mesh.instanceMatrix.needsUpdate = true;
   }
-  if (cityRoadFallback) { scene.remove(cityRoadFallback); cityRoadFallback.geometry.dispose(); cityRoadFallback = undefined; }
-  expressRoadTilesBuilt = true;
+}
+function buildExpressRoadSections() {
+  if (!cityInfrastructureBuilt || !expressRoadPrototype) return;
+  createRepeatedBatches(expressRoadPrototype, 6000, true, roadSectionBatches);
+  const bounds = new THREE.Box3().setFromObject(expressRoadPrototype), size = bounds.getSize(new THREE.Vector3());
+  const scale = new THREE.Vector3(16.05 / Math.max(.01, size.x), 1, 12 / Math.max(.01, size.z));
+  const transform = new THREE.Object3D(), radius = 1450;
+  const start = Math.floor((jeep.position.z - radius) / 16) * 16, end = Math.ceil((jeep.position.z + radius) / 16) * 16;
+  for (let z = start; z <= end; z += 16) {
+    const key = Math.round(z / 16); if (roadSectionKeys.has(key)) continue;
+    const y = bridgeSurfaceHeight(0, z) ?? terrainHeight(0, z); if (y === undefined) continue;
+    const previous = bridgeSurfaceHeight(0, z - 1) ?? y, next = bridgeSurfaceHeight(0, z + 1) ?? y;
+    const slope = Math.atan2(next - previous, 2);
+    transform.position.set(0, y + .085, z); transform.rotation.order = 'YXZ'; transform.rotation.set(-slope, Math.PI / 2, 0);
+    transform.scale.copy(scale); transform.updateMatrix();
+    appendRepeatedModel(roadSectionBatches, transform.matrix); roadSectionKeys.add(key);
+  }
+  if (roadSectionKeys.size && cityRoadFallback) { scene.remove(cityRoadFallback); cityRoadFallback.geometry.dispose(); cityRoadFallback = undefined; }
+}
+function buildGuardrails() {
+  if (!cityInfrastructureBuilt || !guardrailPrototype) return;
+  createRepeatedBatches(guardrailPrototype, 22000, false, guardrailBatches);
+  const transform = new THREE.Object3D(), radius = 1450;
+  const start = Math.floor((jeep.position.z - radius) / 4) * 4, end = Math.ceil((jeep.position.z + radius) / 4) * 4;
+  for (let z = start; z <= end; z += 4) for (const side of [-1, 1]) {
+    const key = Math.round(z / 4) + ':' + side; if (guardrailSectionKeys.has(key)) continue;
+    const x = side * 6.8, roadY = bridgeSurfaceHeight(0, z) ?? terrainHeight(0, z), ground = terrainHeight(x, z);
+    if (ground === undefined || roadY === undefined) continue;
+    const y = Math.max(roadY - .03, ground), orientation = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    transform.position.set(x, y, side > 0 ? z - 2 : z + 2);
+    transform.rotation.set(0, orientation, 0); transform.scale.set(1, 1, 1); transform.updateMatrix();
+    appendRepeatedModel(guardrailBatches, transform.matrix); guardrailSectionKeys.add(key);
+  }
 }
 function buildHighwayFurniture() {
   if (!cityInfrastructureBuilt || roadFurnitureBuilt) return;
@@ -777,12 +811,12 @@ function buildHighwayFurniture() {
   const lampMaterial = new THREE.MeshStandardMaterial({ color: '#f8e6b6', emissive: '#d8ac65', emissiveIntensity: .7, roughness: .55 });
   const poleBatch = new THREE.InstancedMesh(poleGeometry, poleMaterial, 24), armBatch = new THREE.InstancedMesh(armGeometry, armMaterial, 24), lampBatch = new THREE.InstancedMesh(lampGeometry, lampMaterial, 24);
   const helper = new THREE.Object3D(); let count = 0;
-  for (let x = -900; x <= 900; x += 180) for (const side of [-1, 1]) {
-    const z = side * 8.4, ground = terrainHeight(x, z);
+  for (let roadZ = -900; roadZ <= 900; roadZ += 180) for (const side of [-1, 1]) {
+    const x = side * 10.2, ground = terrainHeight(x, roadZ);
     if (ground === undefined || count >= 24) continue;
-    helper.position.set(x, ground + 3.25, z); helper.rotation.set(0, 0, 0); helper.scale.set(1, 1, 1); helper.updateMatrix(); poleBatch.setMatrixAt(count, helper.matrix);
-    helper.position.set(x, ground + 6.22, side * 7.75); helper.rotation.set(0, side * Math.PI / 2, 0); helper.updateMatrix(); armBatch.setMatrixAt(count, helper.matrix);
-    helper.position.set(x, ground + 6.36, side * 7.05); helper.rotation.set(0, 0, 0); helper.updateMatrix(); lampBatch.setMatrixAt(count, helper.matrix);
+    helper.position.set(x, ground + 3.25, roadZ); helper.rotation.set(0, 0, 0); helper.scale.set(1, 1, 1); helper.updateMatrix(); poleBatch.setMatrixAt(count, helper.matrix);
+    helper.position.set(side * 9.5, ground + 6.22, roadZ); helper.rotation.set(0, 0, 0); helper.updateMatrix(); armBatch.setMatrixAt(count, helper.matrix);
+    helper.position.set(side * 8.75, ground + 6.36, roadZ); helper.rotation.set(0, 0, 0); helper.updateMatrix(); lampBatch.setMatrixAt(count, helper.matrix);
     count++;
   }
   poleBatch.count = armBatch.count = lampBatch.count = count;
@@ -793,31 +827,28 @@ function buildHighwayFurniture() {
     const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#17372e'; ctx.fillRect(0, 0, 512, 256);
     ctx.strokeStyle = '#e8dfbd'; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 496, 240);
     ctx.fillStyle = '#fff4d2'; ctx.textAlign = 'center'; ctx.font = 'bold 40px sans-serif'; ctx.fillText('RIVER CROSSING', 256, 94);
-    ctx.font = 'bold 32px sans-serif'; ctx.fillText('SLOW · KEEP LEFT', 256, 158);
-    ctx.font = '22px sans-serif'; ctx.fillText('THAR TRAIL EXPRESSWAY', 256, 207);
+    ctx.font = 'bold 32px sans-serif'; ctx.fillText('SLOW · KEEP LEFT', 256, 158); ctx.font = '22px sans-serif'; ctx.fillText('THAR TRAIL HIGHWAY', 256, 207);
     const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; return map;
   })();
-  for (const x of [-270, 270]) for (const side of [-1, 1]) {
-    const group = new THREE.Group(), z = side * 11.5, ground = terrainHeight(x, z);
+  for (const roadZ of [-270, 270]) for (const side of [-1, 1]) {
+    const group = new THREE.Group(), x = side * 12.2, ground = terrainHeight(x, roadZ);
     if (ground === undefined) continue;
-    const postMaterial = new THREE.MeshStandardMaterial({ color: '#5d5549', roughness: .9 });
-    const post = new THREE.Mesh(new THREE.BoxGeometry(.28, 5.4, .28), postMaterial);
-    post.position.set(x, ground + 2.7, z); group.add(post);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(.28, 5.4, .28), new THREE.MeshStandardMaterial({ color: '#5d5549', roughness: .9 }));
+    post.position.set(x, ground + 2.7, roadZ); group.add(post);
     const board = new THREE.Mesh(new THREE.BoxGeometry(9, 3.6, .18), new THREE.MeshStandardMaterial({ map: signTexture, roughness: .8, side: THREE.DoubleSide }));
-    board.position.set(x, ground + 6.2, z); group.add(board);
+    board.position.set(x, ground + 6.2, roadZ); group.add(board);
     group.traverse(node => { if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true; } });
     scene.add(group);
   }
-  for (const x of [-155, 155]) {
-    const ground = terrainHeight(x, 7.6); if (ground === undefined) continue;
+  for (const roadZ of [-155, 155]) {
+    const x = 9.5, ground = terrainHeight(x, roadZ); if (ground === undefined) continue;
     const signal = new THREE.Group(), housing = new THREE.Mesh(new THREE.BoxGeometry(.62, 1.8, .48), new THREE.MeshStandardMaterial({ color: '#242726', roughness: .72 }));
-    housing.position.set(x, ground + 4.7, 7.6); signal.add(housing);
+    housing.position.set(x, ground + 4.7, roadZ); signal.add(housing);
     for (let i = 0; i < 3; i++) {
       const color = [0xc64032, 0xe6b548, 0x67a66c][i], bulb = new THREE.Mesh(new THREE.SphereGeometry(.19, 10, 8), new THREE.MeshBasicMaterial({ color }));
-      bulb.position.set(x, ground + 5.25 - i * .52, 7.34); signal.add(bulb);
+      bulb.position.set(x, ground + 5.25 - i * .52, roadZ - .25); signal.add(bulb);
     }
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(.11, .15, 4.0, 8), poleMaterial); mast.position.set(x, ground + 2, 7.6); signal.add(mast);
-    scene.add(signal);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(.11, .15, 4.0, 8), poleMaterial); mast.position.set(x, ground + 2, roadZ); signal.add(mast); scene.add(signal);
   }
   roadFurnitureBuilt = true;
 }
@@ -832,26 +863,26 @@ function placeLinkedModel(prototype: THREE.Object3D, key: string, x: number, z: 
 }
 function placeLinkedLandscapeModels() {
   if (!terrainReady) return;
-  if (graniteBoulderPrototype) for (let z = -860; z <= 800; z += 78) {
-    if (Math.abs(z) < 80) continue;
-    const center = riverCenterAt(z), half = riverHalfWidthAt(z);
+  if (graniteBoulderPrototype) for (let x = -860; x <= 800; x += 78) {
+    if (Math.abs(x) < 80) continue;
+    const centerZ = riverCenterAt(x), half = riverHalfWidthAt(x);
     for (const side of [-1, 1]) {
-      const noise = stableRiverNoise(z, side, 57), x = center + side * (half + 6 + noise * 15);
-      placeLinkedModel(graniteBoulderPrototype, 'granite:' + side + ':' + z, x, z + (noise - .5) * 10, .75 + noise * .55, noise * Math.PI * 2);
+      const noise = stableRiverNoise(x, side, 57), z = centerZ + side * (half + 6 + noise * 15);
+      placeLinkedModel(graniteBoulderPrototype, 'granite:' + side + ':' + x, x + (noise - .5) * 10, z, .75 + noise * .55, noise * Math.PI * 2);
     }
   }
-  if (saguaroPrototype) for (let z = -760; z <= 760; z += 190) {
-    if (Math.abs(z) < 120) continue;
-    const x = riverCenterAt(z) + riverHalfWidthAt(z) + 44 + stableRiverNoise(z, 1, 19) * 24;
-    placeLinkedModel(saguaroPrototype, 'saguaro:' + z, x, z, .72 + stableRiverNoise(z, 1, 29) * .18, .3 * z);
+  if (saguaroPrototype) for (let x = -760; x <= 760; x += 190) {
+    if (Math.abs(x) < 120) continue;
+    const z = riverCenterAt(x) + riverHalfWidthAt(x) + 44 + stableRiverNoise(x, 1, 19) * 24;
+    placeLinkedModel(saguaroPrototype, 'saguaro:' + x, x, z, .72 + stableRiverNoise(x, 1, 29) * .18, .3 * x);
   }
-  if (redSandstoneArchPrototype) placeLinkedModel(redSandstoneArchPrototype, 'sandstone-arch', -610, 250, .94, Math.PI / 2);
+  if (redSandstoneArchPrototype) placeLinkedModel(redSandstoneArchPrototype, 'sandstone-arch', 240, -610, .94, 0);
   if (redSandstoneMesaPrototype) {
-    placeLinkedModel(redSandstoneMesaPrototype, 'sandstone-mesa-north', -510, 470, 1, -.18);
-    placeLinkedModel(redSandstoneMesaPrototype, 'sandstone-mesa-south', -520, -440, .88, .14);
+    placeLinkedModel(redSandstoneMesaPrototype, 'sandstone-mesa-west', -480, -510, 1, -.18);
+    placeLinkedModel(redSandstoneMesaPrototype, 'sandstone-mesa-east', 470, -520, .88, .14);
   }
-  if (horseChestnutPrototype) for (const x of [-830, -560, -290, 290, 560, 830]) for (const side of [-1, 1]) {
-    placeLinkedModel(horseChestnutPrototype, 'horse-chestnut:' + x + ':' + side, x, side * 15.5, .42 + (Math.abs(x) % 200) / 1200, (x + side * 113) * .01);
+  if (horseChestnutPrototype) for (const roadZ of [-830, -560, -290, 290, 560, 830]) for (const side of [-1, 1]) {
+    placeLinkedModel(horseChestnutPrototype, 'horse-chestnut:' + roadZ + ':' + side, side * 15.5, roadZ, .42 + (Math.abs(roadZ) % 200) / 1200, (roadZ + side * 113) * .01);
   }
 }
 worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
