@@ -86,15 +86,15 @@ async function stream(worldX: number, worldZ: number) {
 }
 
 function fictionalElevation(x: number, z: number) {
-  // Keep a single long mountain wall on the west bank and leave the east bank open.
-  const westBankRidge = 190 * Math.exp(-Math.pow((x + 430) / 260, 2)) * (0.88 + 0.12 * Math.sin(z * 0.0015));
-  // The stream begins in a northern source ridge; the south outlet remains low and open.
-  const sourceRidge = 132 * Math.exp(-Math.pow((z - 900) / 320, 2)) * Math.exp(-Math.pow((x + 40) / 620, 2));
-  const lowRollingGround = 13 * Math.exp(-Math.pow((z + 820) / 650, 2)) * (0.75 + 0.25 * Math.sin(x * 0.002));
-  const ridgeVariation = 1 + 0.12 * Math.sin(x * 0.0042) + 0.06 * Math.sin(x * 0.009 + z * 0.003);
-  const riverChannel = 28 * Math.exp(-Math.pow(x / 62, 2));
-  const rockDetail = Math.sin(x * 0.013 + Math.sin(z * 0.004) * 2) * 1.1 + Math.sin(z * 0.019 + x * 0.007) * .7;
-  return 50 + z * .018 + (westBankRidge + sourceRidge + lowRollingGround) * ridgeVariation - riverChannel + rockDetail;
+  // One low mountain wall borders the river on its north side; the highway runs through the open plain.
+  const northBankRidge = 190 * Math.exp(-Math.pow((z + 430) / 260, 2)) * (0.88 + 0.12 * Math.sin(x * 0.0015));
+  // River source is in the west; terrain opens into a low eastern outflow.
+  const sourceRidge = 132 * Math.exp(-Math.pow((x + 900) / 320, 2)) * Math.exp(-Math.pow(z / 620, 2));
+  const lowRollingGround = 13 * Math.exp(-Math.pow((x - 820) / 650, 2)) * (0.75 + 0.25 * Math.sin(z * 0.002));
+  const ridgeVariation = 1 + 0.12 * Math.sin(z * 0.0042) + 0.06 * Math.sin(z * 0.009 + x * 0.003);
+  const riverChannel = 28 * Math.exp(-Math.pow(z / 62, 2));
+  const rockDetail = Math.sin(z * 0.013 + Math.sin(x * 0.004) * 2) * 1.1 + Math.sin(x * 0.019 + z * 0.007) * .7;
+  return 50 + z * .018 + (northBankRidge + sourceRidge + lowRollingGround) * ridgeVariation - riverChannel + rockDetail;
 }
 async function streamCustomCity(worldX: number, worldZ: number) {
   const spacing = 20, cols = cells + 1, rows = cells + 1, tileSize = cells * spacing;
