@@ -87,15 +87,16 @@ async function stream(worldX: number, worldZ: number) {
 
 function fictionalElevation(x: number, z: number) {
   // One low mountain wall borders the river on its north side; the highway runs through the open plain.
-  const northBankRidge = 190 * Math.exp(-Math.pow((z + 430) / 260, 2)) * (0.88 + 0.12 * Math.sin(x * 0.0015)) * (1 - Math.exp(-Math.pow(x / 145, 2)));
-  // River source is in the west; terrain opens into a low eastern outflow.
-  const sourceRidge = 132 * Math.exp(-Math.pow((x + 900) / 320, 2)) * Math.exp(-Math.pow(z / 620, 2));
-  const lowRollingGround = 13 * Math.exp(-Math.pow((x - 820) / 650, 2)) * (0.75 + 0.25 * Math.sin(z * 0.002));
-  const ridgeVariation = 1 + 0.12 * Math.sin(z * 0.0042) + 0.06 * Math.sin(z * 0.009 + x * 0.003);
-  const highwayHill = 14 * Math.exp(-Math.pow((x - 275) / 260, 2) - Math.pow((z + 95) / 360, 2));
-  const riverChannel = 28 * Math.exp(-Math.pow(z / 62, 2));
-  const rockDetail = Math.sin(z * 0.013 + Math.sin(x * 0.004) * 2) * 1.1 + Math.sin(x * 0.019 + z * 0.007) * .7;
-  return 50 + z * .018 + (northBankRidge + sourceRidge + lowRollingGround) * ridgeVariation + highwayHill - riverChannel + rockDetail;
+  const northBankRidge = 48 * Math.exp(-Math.pow((z + 430) / 300, 2)) * (0.9 + 0.1 * Math.sin(x * 0.0015)) * (1 - Math.exp(-Math.pow(x / 145, 2)));
+  const sourceRidge = 28 * Math.exp(-Math.pow((x + 900) / 360, 2)) * Math.exp(-Math.pow(z / 620, 2));
+  const lowRollingGround = 6 * Math.exp(-Math.pow((x - 820) / 650, 2)) * (0.75 + 0.25 * Math.sin(z * 0.002));
+  const fortMesa = 42 * Math.exp(-Math.pow((x - 320) / 190, 2) - Math.pow((z - 1260) / 210, 2));
+  const ridgeVariation = 1 + 0.05 * Math.sin(z * 0.0042) + 0.025 * Math.sin(z * 0.009 + x * 0.003);
+  const highwayHill = 4 * Math.exp(-Math.pow((x - 275) / 300, 2) - Math.pow((z + 95) / 360, 2));
+  const riverChannel = 24 * Math.exp(-Math.pow(z / 62, 2));
+  const windDunes = 3.8 * Math.sin(x * 0.0034 + Math.sin(z * 0.0013) * 1.5) + 1.2 * Math.sin(x * 0.018 + z * 0.006);
+  const rockDetail = Math.sin(z * 0.013 + Math.sin(x * 0.004) * 2) * .55 + Math.sin(x * 0.019 + z * 0.007) * .35;
+  return 50 + z * .018 + (northBankRidge + sourceRidge + lowRollingGround + fortMesa) * ridgeVariation + highwayHill - riverChannel + windDunes + rockDetail;
 }
 async function streamCustomCity(worldX: number, worldZ: number) {
   const spacing = 20, cols = cells + 1, rows = cells + 1, tileSize = cells * spacing;
