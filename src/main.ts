@@ -537,7 +537,7 @@ function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   return Math.max(THREE.MathUtils.lerp(bridgeDeckY, ground, smooth), ground + .24);
 }
 function riverCenterAt(x: number) { return 5 * Math.sin((x - 10) * .0015) + 1.8 * Math.sin((x - 10) * .005); }
-function riverHalfWidthAt(x: number) { return 35 + 2.5 * Math.sin(x * .003) + 86 * THREE.MathUtils.smoothstep(x, 90, 980); }
+function riverHalfWidthAt(x: number) { return 52 + 3.2 * Math.sin(x * .003) + 110 * THREE.MathUtils.smoothstep(x, 90, 980); }
 function riverSurfaceAt(x: number, z: number) {
   const centerZ = riverCenterAt(x), centerGround = terrainHeight(x, centerZ) ?? terrainHeight(x, 0) ?? 28;
   const bank = terrainHeight(x, z), channelLevel = centerGround + .48;
@@ -749,8 +749,34 @@ function buildCityInfrastructure() {
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.userData.rippleBasePositions = new Float32Array(waterPositions); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
     riverSurfaceGeometry = waterGeometry;
-    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, roughness: .17, metalness: .04, transparent: true, opacity: .82, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
+    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, roughness: .17, metalness: .04, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
     water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
+    // A wide ocean basin feeds the west/upstream mouth of the river.
+    const oceanStartX = -3200, oceanMouthX = -1000, oceanRows = 96, oceanColumns = 72;
+    const oceanPositions: number[] = [], oceanUvs: number[] = [], oceanIndices: number[] = [];
+    for (let row = 0; row <= oceanRows; row++) {
+      const x = oceanStartX + (oceanMouthX - oceanStartX) * row / oceanRows;
+      const u = row / oceanRows;
+      const width = THREE.MathUtils.lerp(1120, riverHalfWidthAt(oceanMouthX), THREE.MathUtils.smoothstep(u, .34, 1));
+      const centerZ = riverCenterAt(x);
+      for (let column = 0; column <= oceanColumns; column++) {
+        const across = column / oceanColumns, z = centerZ - width + across * 2 * width;
+        oceanPositions.push(x, riverSurfaceYAt(x, z) + .012, z);
+        oceanUvs.push((x - oceanStartX) / 150, across * 4);
+        if (row < oceanRows && column < oceanColumns) {
+          const a = row * (oceanColumns + 1) + column, b = a + oceanColumns + 1;
+          oceanIndices.push(a, a + 1, b, a + 1, b + 1, b);
+        }
+      }
+    }
+    const oceanGeometry = new THREE.BufferGeometry();
+    oceanGeometry.userData.rippleBasePositions = new Float32Array(oceanPositions);
+    oceanGeometry.setAttribute('position', new THREE.Float32BufferAttribute(oceanPositions, 3));
+    oceanGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(oceanUvs, 2));
+    oceanGeometry.setIndex(oceanIndices); oceanGeometry.computeVertexNormals();
+    oceanSurfaceGeometry = oceanGeometry;
+    const ocean = new THREE.Mesh(oceanGeometry, new THREE.MeshPhysicalMaterial({ color: '#477f91', map: riverFlowTexture, roughness: .2, metalness: .08, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide, clearcoat: .8, clearcoatRoughness: .1 }));
+    ocean.receiveShadow = true; ocean.frustumCulled = true; ocean.renderOrder = water.renderOrder - 1; scene.add(ocean);
     cityInfrastructureBuilt = true;
     buildHillLoopRoad(); buildCityStreetNetwork();
   }
@@ -1290,6 +1316,7 @@ const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; baseP
 const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
 let riverFlowTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
+let oceanSurfaceGeometry: THREE.BufferGeometry | undefined;
 let riverRippleAccumulator = 0;
 let dynamicReflectionTarget: THREE.WebGLCubeRenderTarget | undefined;
 let dynamicReflectionCamera: THREE.CubeCamera | undefined;
@@ -1442,11 +1469,23 @@ function activateVehicle(id: VehicleId) {
     const object = exactPivot ?? bounded.sort((a, b) => b.volume - a.volume)[0]?.candidate ?? candidates.find(candidate => candidate !== model) ?? candidates[0];
     // Keep the vehicle GLB hierarchy intact. Animate its original named wheel pivot in place.
     const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
-    const point = object.getWorldPosition(new THREE.Vector3()); body.worldToLocal(point);
+    const point = wheelBounds.getCenter(new THREE.Vector3()); body.worldToLocal(point);
     const index = point.z < 0 ? (point.x < 0 ? 0 : 1) : (point.x < 0 ? 2 : 3);
     pivotPositions.set(order[index], point.clone());
     const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
-    animatedModelWheels.push({ object, baseRotation: object.rotation.x, basePosition: object.position.clone(), index, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
+    if (object === model || !object.parent) continue;
+    const sourceParent = object.parent;
+    const sourceWorldMatrix = object.matrixWorld.clone();
+    const wheelPivot = new THREE.Group();
+    wheelPivot.name = object.name + ' attached suspension pivot';
+    wheelPivot.position.copy(point);
+    body.add(wheelPivot); body.updateMatrixWorld(true);
+    const pivotLocalMatrix = wheelPivot.matrixWorld.clone().invert().multiply(sourceWorldMatrix);
+    sourceParent.remove(object);
+    pivotLocalMatrix.decompose(object.position, object.quaternion, object.scale);
+    object.matrixAutoUpdate = true;
+    wheelPivot.add(object);
+    animatedModelWheels.push({ object: wheelPivot, baseRotation: 0, basePosition: wheelPivot.position.clone(), index, radius: wheelRadius, spin: 0, scaleY: 1 });
   }
   order.forEach((key, index) => {
     const point = pivotPositions.get(key);
@@ -1874,25 +1913,28 @@ async function run() {
       }
     }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
-    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * 1.7 % 1);
+    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * 3.1 % 1);
     if (riverSurfaceGeometry) {
       riverRippleAccumulator += dt;
       if (riverRippleAccumulator >= 1 / 30) {
         riverRippleAccumulator = 0;
-        const position = riverSurfaceGeometry.getAttribute('position') as THREE.BufferAttribute;
-        const base = riverSurfaceGeometry.userData.rippleBasePositions as Float32Array | undefined;
-        if (base) for (let i = 0; i < position.count; i++) {
-          const x = position.getX(i), z = position.getZ(i), phase = x * .013 + z * .019 - clock.elapsedTime * 3.0;
-          let wheelRipple = 0;
-          for (let eventIndex = riverRippleEvents.length - 1; eventIndex >= Math.max(0, riverRippleEvents.length - 8); eventIndex--) {
-            const event = riverRippleEvents[eventIndex], age = clock.elapsedTime - event.born;
-            if (age < 0 || age > 2.1) continue;
-            const distance = Math.hypot(x - event.x, z - event.z);
-            if (distance < 20) wheelRipple += Math.sin(distance * 1.55 - age * 9.2) * Math.exp(-distance * .075) * (1 - age / 2.1) * event.strength * .19;
+        for (const surface of [riverSurfaceGeometry, oceanSurfaceGeometry]) {
+          if (!surface) continue;
+          const position = surface.getAttribute('position') as THREE.BufferAttribute;
+          const base = surface.userData.rippleBasePositions as Float32Array | undefined;
+          if (base) for (let i = 0; i < position.count; i++) {
+            const x = position.getX(i), z = position.getZ(i), phase = x * .013 + z * .019 - clock.elapsedTime * 3.0;
+            let wheelRipple = 0;
+            for (let eventIndex = riverRippleEvents.length - 1; eventIndex >= Math.max(0, riverRippleEvents.length - 8); eventIndex--) {
+              const event = riverRippleEvents[eventIndex], age = clock.elapsedTime - event.born;
+              if (age < 0 || age > 2.1) continue;
+              const distance = Math.hypot(x - event.x, z - event.z);
+              if (distance < 28) wheelRipple += Math.sin(distance * 1.45 - age * 8.4) * Math.exp(-distance * .055) * (1 - age / 2.1) * event.strength * .2;
+            }
+            position.setY(i, base[i * 3 + 1] + Math.sin(phase) * .11 + Math.sin(phase * 1.73 + z * .007) * .045 + wheelRipple);
           }
-          position.setY(i, base[i * 3 + 1] + Math.sin(phase) * .075 + Math.sin(phase * 1.73 + z * .007) * .032 + wheelRipple);
+          position.needsUpdate = true; surface.computeVertexNormals();
         }
-        position.needsUpdate = true; riverSurfaceGeometry.computeVertexNormals();
       }
     }
     let safeChassisY = -Infinity;
