@@ -750,7 +750,7 @@ function buildCityInfrastructure() {
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.userData.rippleBasePositions = new Float32Array(waterPositions); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
     riverSurfaceGeometry = waterGeometry;
     const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, envMap: dynamicReflectionTarget?.texture, envMapIntensity: .42, roughness: .17, metalness: .04, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
-    water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
+    water.receiveShadow = true; water.frustumCulled = true; scene.add(water); riverSurfaceMesh = water;
     // A wide ocean basin feeds the west/upstream mouth of the river.
     const oceanStartX = -3200, oceanMouthX = -1000, oceanRows = 96, oceanColumns = 72;
     const oceanPositions: number[] = [], oceanUvs: number[] = [], oceanIndices: number[] = [];
@@ -776,7 +776,7 @@ function buildCityInfrastructure() {
     oceanGeometry.setIndex(oceanIndices); oceanGeometry.computeVertexNormals();
     oceanSurfaceGeometry = oceanGeometry;
     const ocean = new THREE.Mesh(oceanGeometry, new THREE.MeshPhysicalMaterial({ color: '#477f91', map: riverFlowTexture, envMap: dynamicReflectionTarget?.texture, envMapIntensity: .58, roughness: .2, metalness: .08, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide, clearcoat: .8, clearcoatRoughness: .1 }));
-    ocean.receiveShadow = true; ocean.frustumCulled = true; ocean.renderOrder = water.renderOrder - 1; scene.add(ocean);
+    ocean.receiveShadow = true; ocean.frustumCulled = true; ocean.renderOrder = water.renderOrder - 1; scene.add(ocean); oceanSurfaceMesh = ocean;
     cityInfrastructureBuilt = true;
     buildHillLoopRoad(); buildCityStreetNetwork();
   }
@@ -1317,6 +1317,8 @@ const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] 
 let riverFlowTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
 let oceanSurfaceGeometry: THREE.BufferGeometry | undefined;
+let riverSurfaceMesh: THREE.Mesh | undefined;
+let oceanSurfaceMesh: THREE.Mesh | undefined;
 let riverRippleAccumulator = 0;
 let dynamicReflectionTarget: THREE.WebGLCubeRenderTarget | undefined;
 let dynamicReflectionCamera: THREE.CubeCamera | undefined;
@@ -2057,8 +2059,13 @@ async function run() {
       reflectionFrame++;
       if (reflectionFrame % 30 === 0 && jeep.position.distanceTo(lastReflectionPosition) > 3) {
         body.visible = false;
+        const riverWasVisible = riverSurfaceMesh?.visible ?? false, oceanWasVisible = oceanSurfaceMesh?.visible ?? false;
+        if (riverSurfaceMesh) riverSurfaceMesh.visible = false;
+        if (oceanSurfaceMesh) oceanSurfaceMesh.visible = false;
         dynamicReflectionCamera.position.copy(jeep.position).add(new THREE.Vector3(0, 1.0, 0));
         dynamicReflectionCamera.update(renderer, scene);
+        if (riverSurfaceMesh) riverSurfaceMesh.visible = riverWasVisible;
+        if (oceanSurfaceMesh) oceanSurfaceMesh.visible = oceanWasVisible;
         body.visible = true;
         lastReflectionPosition.copy(jeep.position);
       }
