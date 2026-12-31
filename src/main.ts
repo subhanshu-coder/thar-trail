@@ -680,6 +680,27 @@ function createRiverFlowTexture() {
   texture.anisotropy = 8;
   return texture;
 }
+function createWaterNormalTexture() {
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'rgb(128,128,255)'; ctx.fillRect(0, 0, 512, 512);
+  let seed = 918273;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 520; i++) {
+    const x = random() * 512, y = random() * 512, length = 10 + random() * 70;
+    const lean = (random() - .5) * 12;
+    const nx = Math.round(128 + lean * 2), ny = Math.round(128 + (random() - .5) * 38);
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x + lean, y + length * .28, x - lean * .45, y + length * .68, x + lean * .2, y + length);
+    ctx.strokeStyle = 'rgb(' + nx + ',' + ny + ',246)';
+    ctx.lineWidth = .7 + random() * 2.4; ctx.lineCap = 'round'; ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
 function addCityMainRoad() {
   if (worldRoads.length) return;
   const points: [number, number][] = [[0, -20000], [0, 20000]], width = 12;
@@ -734,6 +755,7 @@ function buildCityInfrastructure() {
     const sandFillMaterial = terrainMaterial.clone(); sandFillMaterial.side = THREE.DoubleSide;
     const sandFill = new THREE.Mesh(fillGeometry, sandFillMaterial); sandFill.receiveShadow = true; scene.add(sandFill);
     riverFlowTexture = createRiverFlowTexture();
+    waterNormalTexture = createWaterNormalTexture();
     const waterPositions: number[] = [], waterUvs: number[] = [], waterIndices: number[] = [];
     const waterRows = 550, waterColumns = 12, startX = -1000, endX = 1000;
     for (let row = 0; row <= waterRows; row++) {
@@ -749,7 +771,7 @@ function buildCityInfrastructure() {
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.userData.rippleBasePositions = new Float32Array(waterPositions); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
     riverSurfaceGeometry = waterGeometry;
-    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, envMap: dynamicReflectionTarget?.texture, envMapIntensity: .42, roughness: .17, metalness: .04, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
+    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, normalMap: waterNormalTexture, normalScale: new THREE.Vector2(.55, .32), envMap: dynamicReflectionTarget?.texture, envMapIntensity: .42, roughness: .19, metalness: .04, transmission: .12, thickness: .55, ior: 1.333, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
     water.receiveShadow = true; water.frustumCulled = true; scene.add(water); riverSurfaceMesh = water;
     // A wide ocean basin feeds the west/upstream mouth of the river.
     const oceanStartX = -3200, oceanMouthX = -1000, oceanRows = 96, oceanColumns = 72;
@@ -775,7 +797,7 @@ function buildCityInfrastructure() {
     oceanGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(oceanUvs, 2));
     oceanGeometry.setIndex(oceanIndices); oceanGeometry.computeVertexNormals();
     oceanSurfaceGeometry = oceanGeometry;
-    const ocean = new THREE.Mesh(oceanGeometry, new THREE.MeshPhysicalMaterial({ color: '#477f91', map: riverFlowTexture, envMap: dynamicReflectionTarget?.texture, envMapIntensity: .58, roughness: .2, metalness: .08, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide, clearcoat: .8, clearcoatRoughness: .1 }));
+    const ocean = new THREE.Mesh(oceanGeometry, new THREE.MeshPhysicalMaterial({ color: '#477f91', map: riverFlowTexture, normalMap: waterNormalTexture, normalScale: new THREE.Vector2(.68, .4), envMap: dynamicReflectionTarget?.texture, envMapIntensity: .58, roughness: .2, metalness: .08, transmission: .18, thickness: 1.1, ior: 1.333, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide, clearcoat: .8, clearcoatRoughness: .1 }));
     ocean.receiveShadow = true; ocean.frustumCulled = true; ocean.renderOrder = water.renderOrder - 1; scene.add(ocean); oceanSurfaceMesh = ocean;
     cityInfrastructureBuilt = true;
     buildHillLoopRoad(); buildCityStreetNetwork();
@@ -1315,6 +1337,7 @@ const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: 
 const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; basePosition: THREE.Vector3; index: number; radius: number; spin: number; scaleY: number; suspensionPivot: boolean }[] = [];
 const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
 let riverFlowTexture: THREE.CanvasTexture | undefined;
+let waterNormalTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
 let oceanSurfaceGeometry: THREE.BufferGeometry | undefined;
 let riverSurfaceMesh: THREE.Mesh | undefined;
@@ -1911,6 +1934,10 @@ async function run() {
     }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
     if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * 3.1 % 1);
+    if (waterNormalTexture) {
+      waterNormalTexture.offset.y = -(clock.elapsedTime * .19 % 1);
+      waterNormalTexture.offset.x = Math.sin(clock.elapsedTime * .13) * .035;
+    }
     if (riverSurfaceGeometry) {
       riverRippleAccumulator += dt;
       if (riverRippleAccumulator >= 1 / 30) {
