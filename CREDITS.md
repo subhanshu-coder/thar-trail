@@ -18,7 +18,7 @@
 - Highway pavement and markings — original procedural road geometry and texture: two lanes, double yellow center lines, white edge lines, and a curved hill-climb connector.
 - [Asphalt Highway Road Segment with Yellow Markings](https://www.cgtrader.com/3d-models/exterior/street-exterior/asphalt-highway-road-segment-with-yellow-markings) by 3dmi — visual reference only; paid CGTrader model not included.
 - [Guardrail Section](https://tevy.dev/models/guardrail-section) by tevy — LOD2 galvanized roadside barrier, used at the bridge approaches; CC0 1.0.
-- [Desert Haze](https://tevy.dev/skies/desert-haze) by tevy — 2K Ultra HDR desert sky used for lighting and background; CC0 1.0.
+- [Kloppenheim 03 (Pure Sky)](https://polyhaven.com/a/kloppenheim_03_puresky) by Greg Zaal and Jarod Guest, Poly Haven — 2K partly cloudy midday HDRI used for sky and environment lighting; CC0 1.0.
 - [Granite Boulder](https://tevy.dev/models/granite-boulder) by tevy — LOD2 roadside boulder model, placed along river banks; CC0 1.0.
 - [Giant Saguaro Cactus](https://tevy.dev/models/saguaro-cactus-giant) by tevy — LOD2 cactus model placed sparsely on the open river bank; CC0 1.0.
 - [Red Sandstone Arch](https://tevy.dev/models/red-sandstone-arch) by tevy — LOD1 desert rock formation used on the mountain bank; CC0 1.0.
