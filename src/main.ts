@@ -185,6 +185,9 @@ const roadCellKey = (x: number, z: number) => Math.floor(x / roadCellSize) + ':'
 const worldRoadMeshes: { mesh: THREE.Mesh; points: [number, number][]; width: number }[] = [];
 type BuildingSolid = { points: [number, number][]; minX: number; maxX: number; minZ: number; maxZ: number };
 const buildingSolids: BuildingSolid[] = [];
+const collisionCellSize = 32;
+const collisionCellKey = (x: number, z: number) => Math.floor(x / collisionCellSize) + ':' + Math.floor(z / collisionCellSize);
+const collisionCells = new Map<string, number[]>();
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
 let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, apartmentPrototype: THREE.Object3D | undefined, castleKeepPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined;
@@ -209,8 +212,15 @@ function vehicleCollisionPush(x: number, z: number, heading: number): { x: numbe
     [x - forward[0] * halfLength + right[0] * halfWidth, z - forward[1] * halfLength + right[1] * halfWidth],
     [x - forward[0] * halfLength - right[0] * halfWidth, z - forward[1] * halfLength - right[1] * halfWidth]
   ];
+  const carMinX = Math.min(...car.map(point => point[0])) - .5, carMaxX = Math.max(...car.map(point => point[0])) + .5;
+  const carMinZ = Math.min(...car.map(point => point[1])) - .5, carMaxZ = Math.max(...car.map(point => point[1])) + .5;
+  const candidates = new Set<number>();
+  for (let cz = Math.floor(carMinZ / collisionCellSize); cz <= Math.floor(carMaxZ / collisionCellSize); cz++)
+    for (let cx = Math.floor(carMinX / collisionCellSize); cx <= Math.floor(carMaxX / collisionCellSize); cx++)
+      for (const index of collisionCells.get((cx) + ':' + (cz)) ?? []) candidates.add(index);
   let best: { x: number; z: number } | undefined, bestOverlap = Infinity;
-  for (const building of buildingSolids) {
+  for (const index of candidates) {
+    const building = buildingSolids[index];
     if (building.maxX < x - vehicleHalfLength - 0.5 || building.minX > x + vehicleHalfLength + 0.5 || building.maxZ < z - vehicleHalfLength - 0.5 || building.minZ > z + vehicleHalfLength + 0.5) continue;
     const axes: [number, number][] = [forward, right];
     for (let i = 0; i < building.points.length; i++) {
@@ -261,7 +271,14 @@ function nearRoad(x: number, z: number, extra = 5) {
 function addHouseCollision(x: number, z: number, halfW: number, halfD: number, angle: number) {
   const c = Math.cos(angle), sn = Math.sin(angle), points: [number, number][] = [];
   for (const [lx, lz] of [[-halfW, -halfD], [halfW, -halfD], [halfW, halfD], [-halfW, halfD]]) points.push([x + lx * c - lz * sn, z + lx * sn + lz * c]);
-  buildingSolids.push({ points, minX: Math.min(...points.map(p => p[0])), maxX: Math.max(...points.map(p => p[0])), minZ: Math.min(...points.map(p => p[1])), maxZ: Math.max(...points.map(p => p[1])) });
+  const solid: BuildingSolid = { points, minX: Math.min(...points.map(p => p[0])), maxX: Math.max(...points.map(p => p[0])), minZ: Math.min(...points.map(p => p[1])), maxZ: Math.max(...points.map(p => p[1])) };
+  const index = buildingSolids.length;
+  buildingSolids.push(solid);
+  for (let cz = Math.floor(solid.minZ / collisionCellSize); cz <= Math.floor(solid.maxZ / collisionCellSize); cz++)
+    for (let cx = Math.floor(solid.minX / collisionCellSize); cx <= Math.floor(solid.maxX / collisionCellSize); cx++) {
+      const key = collisionCellKey(cx * collisionCellSize, cz * collisionCellSize), cell = collisionCells.get(key) ?? [];
+      cell.push(index); collisionCells.set(key, cell);
+    }
 }
 function placeSettlementPalms() {
   if (!customSettlementBuilt) return;
@@ -967,6 +984,9 @@ function buildGuardrails() {
         const t = (nextStation - along) / length;
         if (t >= 0 && t < 1) {
           const x0 = a[0] + dx * t, z0 = a[1] + dz * t;
+          const stationKey = Math.round(nextStation / 4);
+          const alreadyBuilt = guardrailSectionKeys.has('road:' + roadIndex + ':' + stationKey + ':-1') && guardrailSectionKeys.has('road:' + roadIndex + ':' + stationKey + ':1');
+          if (alreadyBuilt) { nextStation += 4; continue; }
           let nearJunction = false;
           for (let otherIndex = 0; otherIndex < worldRoads.length && !nearJunction; otherIndex++) {
             if (otherIndex === roadIndex) continue;
@@ -978,7 +998,10 @@ function buildGuardrails() {
               if (Math.hypot(x0 - p[0] - vx * u, z0 - p[1] - vz * u) < (road.width + other.width) * .5 + 8) { nearJunction = true; break; }
             }
           }
-          if (!nearJunction) {
+          if (nearJunction) {
+            guardrailSectionKeys.add('road:' + roadIndex + ':' + stationKey + ':-1');
+            guardrailSectionKeys.add('road:' + roadIndex + ':' + stationKey + ':1');
+          } else {
             const tangent2 = new THREE.Vector2(dx / length, dz / length), heading = Math.atan2(tangent2.x, tangent2.y);
             const sideOffset = road.width * .5 + 1.8;
             for (const side of [-1, 1]) {
@@ -1221,7 +1244,7 @@ for (const x of [-0.88, 0.88]) {
 box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
 box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
 const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; baseY: number; travel: number; travelVelocity: number }[] = [];
-const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; baseY: number; index: number; radius: number; spin: number; scaleY: number }[] = [];
+const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; basePosition: THREE.Vector3; index: number; radius: number; spin: number; scaleY: number }[] = [];
 const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
 let riverFlowTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
@@ -1369,7 +1392,7 @@ function activateVehicle(id: VehicleId) {
     const index = point.z < 0 ? (point.x < 0 ? 0 : 1) : (point.x < 0 ? 2 : 3);
     pivotPositions.set(order[index], point.clone());
     const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
-    animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
+    animatedModelWheels.push({ object, baseRotation: object.rotation.x, basePosition: object.position.clone(), index, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
   }
   order.forEach((key, index) => {
     const point = pivotPositions.get(key);
@@ -1570,7 +1593,9 @@ async function run() {
       loadedVehicleCount++;
     });
   });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.0));
+  let adaptivePixelRatio = Math.min(devicePixelRatio, 1.0);
+  let frameTimeAverage = 1 / 60, resolutionCheckTime = 0;
+  renderer.setPixelRatio(adaptivePixelRatio);
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
     try {
@@ -1599,6 +1624,17 @@ async function run() {
   function frame() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.04);
+    frameTimeAverage += (dt - frameTimeAverage) * 0.06;
+    resolutionCheckTime += dt;
+    if (resolutionCheckTime >= 1.25) {
+      resolutionCheckTime = 0;
+      const targetPixelRatio = Math.min(devicePixelRatio, frameTimeAverage > 1 / 48 ? .78 : frameTimeAverage > 1 / 55 ? .88 : 1);
+      if (Math.abs(targetPixelRatio - adaptivePixelRatio) > .04) {
+        adaptivePixelRatio = targetPixelRatio;
+        renderer.setPixelRatio(adaptivePixelRatio);
+        renderer.setSize(innerWidth, innerHeight, false);
+      }
+    }
     const requestedThrottle = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const throttle = terrainReady ? requestedThrottle : 0;
     if (requestedThrottle && !terrainReady) status.textContent = 'LOADING TERRAIN · HOLD POSITION';
@@ -1646,22 +1682,31 @@ async function run() {
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
     const hillRoll = Math.atan2(right - left, 1.68);
     const hillPitch = Math.atan2(front - rear, 2.32);
-    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.035, Math.abs(velocity) * 0.001) + impactKick, -0.10, 0.10), 4.5, dt);
-    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.10, 0.10) + throttle * -0.008 - impactKick * .15, 4.5, dt);
+    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.035, Math.abs(velocity) * 0.001) + impactKick, -0.38, 0.38), 5.2, dt);
+    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.30, 0.30) + throttle * -0.008 - impactKick * .15, 5.2, dt);
     const suspensionSteps = Math.max(1, Math.min(5, Math.ceil(dt * 120)));
     const suspensionStep = dt / suspensionSteps;
     for (let step = 0; step < suspensionSteps; step++) wheels.forEach((wheel, i) => {
       const terrainPlaneOffset = wheel.x * Math.sin(body.rotation.z) - wheel.z * Math.sin(body.rotation.x);
-      const targetTravel = THREE.MathUtils.clamp((groundHeights[i] - ground - terrainPlaneOffset) * .82, -.30, .34);
-      const springAcceleration = (targetTravel - wheel.travel) * 92 - wheel.travelVelocity * 19;
+      const targetTravel = THREE.MathUtils.clamp((groundHeights[i] - ground - terrainPlaneOffset) * .90, -.48, .48);
+      const springAcceleration = (targetTravel - wheel.travel) * 78 - wheel.travelVelocity * 17;
       wheel.travelVelocity += springAcceleration * suspensionStep;
-      wheel.travel = THREE.MathUtils.clamp(wheel.travel + wheel.travelVelocity * suspensionStep, -.4, .48);
+      wheel.travel = THREE.MathUtils.clamp(wheel.travel + wheel.travelVelocity * suspensionStep, -.52, .52);
       wheel.pivot.position.y = wheel.baseY + wheel.travel;
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
       wheel.spin.rotation.x -= velocity * suspensionStep / 0.49;
       wheel.pivot.position.y = wheel.baseY + wheel.travel;
     });
-    for (const wheel of animatedModelWheels) { wheel.spin -= velocity * dt / wheel.radius; wheel.object.rotation.x = wheel.baseRotation + wheel.spin; const suspensionWheel = wheels[wheel.index]; if (suspensionWheel) wheel.object.position.y = wheel.baseY + suspensionWheel.travel / wheel.scaleY; }
+    for (const wheel of animatedModelWheels) {
+      wheel.spin -= velocity * dt / wheel.radius;
+      wheel.object.rotation.x = wheel.baseRotation + wheel.spin;
+      const suspensionWheel = wheels[wheel.index];
+      if (suspensionWheel) {
+        const parentRotation = wheel.object.parent?.getWorldQuaternion(new THREE.Quaternion()) ?? new THREE.Quaternion();
+        const localUp = new THREE.Vector3(0, 1, 0).applyQuaternion(parentRotation.invert()).normalize();
+        wheel.object.position.copy(wheel.basePosition).addScaledVector(localUp, suspensionWheel.travel / wheel.scaleY);
+      }
+    }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
     if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * 1.05 % 1);
     let safeChassisY = -Infinity;
