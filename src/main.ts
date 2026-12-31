@@ -749,7 +749,7 @@ function buildCityInfrastructure() {
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.userData.rippleBasePositions = new Float32Array(waterPositions); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
     riverSurfaceGeometry = waterGeometry;
-    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, roughness: .17, metalness: .04, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
+    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, envMap: dynamicReflectionTarget?.texture, envMapIntensity: .42, roughness: .17, metalness: .04, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
     water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
     // A wide ocean basin feeds the west/upstream mouth of the river.
     const oceanStartX = -3200, oceanMouthX = -1000, oceanRows = 96, oceanColumns = 72;
@@ -775,7 +775,7 @@ function buildCityInfrastructure() {
     oceanGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(oceanUvs, 2));
     oceanGeometry.setIndex(oceanIndices); oceanGeometry.computeVertexNormals();
     oceanSurfaceGeometry = oceanGeometry;
-    const ocean = new THREE.Mesh(oceanGeometry, new THREE.MeshPhysicalMaterial({ color: '#477f91', map: riverFlowTexture, roughness: .2, metalness: .08, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide, clearcoat: .8, clearcoatRoughness: .1 }));
+    const ocean = new THREE.Mesh(oceanGeometry, new THREE.MeshPhysicalMaterial({ color: '#477f91', map: riverFlowTexture, envMap: dynamicReflectionTarget?.texture, envMapIntensity: .58, roughness: .2, metalness: .08, transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide, clearcoat: .8, clearcoatRoughness: .1 }));
     ocean.receiveShadow = true; ocean.frustumCulled = true; ocean.renderOrder = water.renderOrder - 1; scene.add(ocean);
     cityInfrastructureBuilt = true;
     buildHillLoopRoad(); buildCityStreetNetwork();
@@ -1469,7 +1469,8 @@ function activateVehicle(id: VehicleId) {
     const object = exactPivot ?? bounded.sort((a, b) => b.volume - a.volume)[0]?.candidate ?? candidates.find(candidate => candidate !== model) ?? candidates[0];
     // Keep the vehicle GLB hierarchy intact. Animate its original named wheel pivot in place.
     const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
-    const point = wheelBounds.getCenter(new THREE.Vector3()); body.worldToLocal(point);
+    const point = wheelBounds.getCenter(new THREE.Vector3());
+    body.worldToLocal(point);
     const index = point.z < 0 ? (point.x < 0 ? 0 : 1) : (point.x < 0 ? 2 : 3);
     pivotPositions.set(order[index], point.clone());
     const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
@@ -1478,14 +1479,14 @@ function activateVehicle(id: VehicleId) {
     const sourceWorldMatrix = object.matrixWorld.clone();
     const wheelPivot = new THREE.Group();
     wheelPivot.name = object.name + ' attached suspension pivot';
-    wheelPivot.position.copy(point);
-    body.add(wheelPivot); body.updateMatrixWorld(true);
+    wheelPivot.position.copy(model.worldToLocal(point.clone()));
+    model.add(wheelPivot); body.updateMatrixWorld(true);
     const pivotLocalMatrix = wheelPivot.matrixWorld.clone().invert().multiply(sourceWorldMatrix);
     sourceParent.remove(object);
     pivotLocalMatrix.decompose(object.position, object.quaternion, object.scale);
     object.matrixAutoUpdate = true;
     wheelPivot.add(object);
-    animatedModelWheels.push({ object: wheelPivot, baseRotation: 0, basePosition: wheelPivot.position.clone(), index, radius: wheelRadius, spin: 0, scaleY: 1 });
+    animatedModelWheels.push({ object: wheelPivot, baseRotation: 0, basePosition: wheelPivot.position.clone(), index, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, model.getWorldScale(new THREE.Vector3()).y) });
   }
   order.forEach((key, index) => {
     const point = pivotPositions.get(key);
