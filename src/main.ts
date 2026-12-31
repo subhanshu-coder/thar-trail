@@ -6,9 +6,8 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { PostProcessing } from 'three/webgpu';
-import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
-import { mrt, output, pass, uniform, velocity as motionVelocity } from 'three/tsl';
+import { mrt, output, pass } from 'three/tsl';
 import './style.css';
 
 type TileMessage = { type: 'tile'; key: string; x: number; z: number; cols: number; rows: number; heights: ArrayBuffer; spacingX: number; spacingZ: number; originElevation: number };
@@ -1329,7 +1328,7 @@ for (const z of [-1.16, 1.16]) for (const x of [-.84, .84]) {
   wheels.push({ pivot, spin, tire, front: z < 0, x, z, baseY: 0.54, travel: 0, travelVelocity: 0 });
 }
 const blockoutParts = [...body.children];
-blockoutParts.forEach(part => part.traverse(object => object.layers.enable(0)));
+blockoutParts.forEach(part => part.traverse(object => object.layers.set(0)));
 let fallbackVariantNode: THREE.Group | undefined;
 
 function activateFallbackVehicle(spec: VehicleSpec) {
@@ -1373,8 +1372,8 @@ function activateFallbackVehicle(spec: VehicleSpec) {
     addBox('trail 4x4 roof panel', [1.84, .1, 1.66], [0, 2.3, .15], trim);
   }
   body.add(variant);
-  variant.traverse(object => object.layers.enable(0));
-  blockoutParts.forEach(part => part.traverse(object => object.layers.enable(0)));
+  variant.traverse(object => object.layers.set(0));
+  blockoutParts.forEach(part => part.traverse(object => object.layers.set(0)));
   fallbackVariantNode = variant;
   activeVehicleSpec = spec;
   requestedVehicleId = spec.id;
@@ -1408,7 +1407,7 @@ function activateVehicle(id: VehicleId) {
   model.position.set(-center.x * scale, -minY * scale, -center.z * scale);
   model.rotation.y = Math.PI;
   model.updateMatrixWorld(true);
-  model.traverse(object => object.layers.enable(0));
+  model.traverse(object => object.layers.set(0));
   if (currentVehicleNode) body.remove(currentVehicleNode);
   blockoutParts.forEach(part => { part.visible = false; });
   body.add(model);
@@ -1693,25 +1692,12 @@ async function run() {
   });
   let adaptivePixelRatio = Math.min(devicePixelRatio, 1.0);
   let frameTimeAverage = 1 / 60, resolutionCheckTime = 0;
-  const worldBlurTarget = renderer instanceof THREE.WebGLRenderer
-    ? new THREE.WebGLRenderTarget(Math.max(1, Math.floor(innerWidth * adaptivePixelRatio * .68)), Math.max(1, Math.floor(innerHeight * adaptivePixelRatio * .68)), { depthBuffer: true, stencilBuffer: false })
-    : undefined;
-  const worldBlurScene = new THREE.Scene();
-  const worldBlurCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10); worldBlurCamera.position.z = 1;
-  const worldBlurMaterial = new THREE.ShaderMaterial({
-    uniforms: { tDiffuse: { value: worldBlurTarget?.texture ?? null }, uDirection: { value: new THREE.Vector2(0, 1) }, uStrength: { value: 0 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform vec2 uDirection; uniform float uStrength; varying vec2 vUv; void main(){ vec4 color = texture2D(tDiffuse, vUv) * 0.20; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -1.0) * 0.16; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 1.0) * 0.16; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -2.0) * 0.12; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 2.0) * 0.12; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -3.0) * 0.08; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 3.0) * 0.08; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -4.0) * 0.04; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 4.0) * 0.04; gl_FragColor = color;\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
-    depthTest: false, depthWrite: false
-  });
-  if (worldBlurTarget) worldBlurScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), worldBlurMaterial));
   renderer.setPixelRatio(adaptivePixelRatio);
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
     try {
       const scenePass = pass(scene, camera);
-      scenePass.setMRT(mrt({ output, velocity: motionVelocity }));
-      const blurAmount = uniform(0.18);
+      scenePass.setMRT(mrt({ output }));
       const rayPass = godrays(scenePass.getTextureNode('depth'), camera, sun);
       rayPass.raymarchSteps.value = 16;
       rayPass.density.value = 0.18;
@@ -1719,7 +1705,7 @@ async function run() {
       rayPass.distanceAttenuation.value = 1.6;
       const litScene = scenePass.getTextureNode('output').add(rayPass.getTextureNode());
       postProcessing = new PostProcessing(renderer);
-      postProcessing.outputNode = motionBlur(litScene, scenePass.getTextureNode('velocity').mul(blurAmount));
+      postProcessing.outputNode = litScene;
     } catch (error) {
       console.warn('WebGPU effects setup failed; rendering the scene without post-processing.', error);
       postProcessing = undefined;
@@ -1975,23 +1961,6 @@ async function run() {
         mode.textContent = renderer instanceof WebGPURenderer ? 'WEBGPU · EFFECTS OFF' : 'WEBGL2 FALLBACK';
         renderer.render(scene, camera);
       }
-    } else if (worldBlurTarget && renderer instanceof THREE.WebGLRenderer && Math.abs(velocity) > 9) {
-      const forwardOnScreen = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-      const screenOrigin = jeep.position.clone().project(camera);
-      const screenAhead = jeep.position.clone().add(forwardOnScreen).project(camera);
-      const dx = screenAhead.x - screenOrigin.x, dy = screenAhead.y - screenOrigin.y, length = Math.max(.001, Math.hypot(dx, dy));
-      worldBlurMaterial.uniforms.uDirection.value.set(dx / length, dy / length);
-      worldBlurMaterial.uniforms.uStrength.value = THREE.MathUtils.clamp((Math.abs(velocity) - 7) / 38, 0, .012);
-      worldBlurMaterial.uniforms.tDiffuse.value = worldBlurTarget.texture;
-      const oldBackground = scene.background;
-      camera.layers.set(0);
-      jeep.visible = false;
-      renderer.setRenderTarget(worldBlurTarget); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null);
-      jeep.visible = true;
-      scene.background = null;
-      renderer.autoClear = false; renderer.clear(true, true, true); renderer.render(worldBlurScene, worldBlurCamera);
-      renderer.clearDepth(); camera.layers.set(1); renderer.render(scene, camera);
-      camera.layers.set(0); renderer.autoClear = true; scene.background = oldBackground;
     } else renderer.render(scene, camera);
     if (dynamicReflectionCamera && renderer instanceof THREE.WebGLRenderer && Math.abs(velocity) > 5) {
       reflectionFrame++;
@@ -2007,10 +1976,7 @@ async function run() {
   camera.position.set(0, 4, 8);
   camera.lookAt(0, 1, -5);
   frame();
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
-    worldBlurTarget?.setSize(Math.max(1, Math.floor(innerWidth * renderer.getPixelRatio() * .68)), Math.max(1, Math.floor(innerHeight * renderer.getPixelRatio() * .68)));
-  });
+  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
   setInterval(() => worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z }), 350);
   setInterval(() => { drawLocalMap(minimap, 1800); if (!mapOverlay.hidden) drawLocalMap(largeMap, mapRange); }, 250);
 }
