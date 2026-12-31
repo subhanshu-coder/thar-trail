@@ -2,7 +2,7 @@
 
 - Three.js — MIT license.
 - geotiff.js — MIT license (retained as a dependency for optional real DEM experiments; the shipped custom-city world uses generated terrain instead).
-- [Putting Green Grass](https://tevy.dev/materials/putting-green) by tevy — 2K color, normal, and ORM KTX2 maps (4 × 4 m repeat); CC0 1.0. Applied across the generated terrain; procedural green fallback is used if the KTX2 download is unavailable.
+- [Sand 01](https://polyhaven.com/a/sand_01) by Poly Haven — color, normal, roughness, and ambient occlusion maps; CC0. Used on the generated desert terrain.
 - [Rogland Overcast](https://polyhaven.com/a/rogland_overcast) by Greg Zaal, Poly Haven — 2K HDRI environment; CC0.
 - [Off-Road 4x4](https://tevy.dev/models/offroad-4x4) by tevy — 4.2 m boxy two-door 4×4 GLB with named wheel and steering pivots; CC0 1.0. First selectable playable vehicle.
 - [Dune Buggy](https://tevy.dev/models/dune-buggy) by tevy — 3.8 m open-frame vehicle GLB with named wheel and steering pivots; CC0 1.0. Selectable playable vehicle.
