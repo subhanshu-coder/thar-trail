@@ -1357,6 +1357,18 @@ const vehicleSpecs: VehicleSpec[] = [
   { id: 'armoured-scrap-truck', label: 'ARMOURED SCRAP TRUCK', file: 'armoured-scrap-truck.glb', length: 6.65, acceleration: 2.8, maxSpeed: 22, reverseSpeed: 4.5, steering: .62, suspensionSpring: 58, suspensionDamping: 14.5, suspensionTravel: .30 },
   { id: 'military-utility-vehicle', label: 'MILITARY UTILITY 4×4', file: 'military-utility-vehicle.glb', length: 5.42, acceleration: 3.5, maxSpeed: 26, reverseSpeed: 5, steering: .8, suspensionSpring: 48, suspensionDamping: 11, suspensionTravel: .42 }
 ];
+function vehicleWheelCode(name: string): 'fl' | 'fr' | 'rl' | 'rr' | undefined {
+  const compact = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const front = /front/.test(compact), rear = /rear|back/.test(compact);
+  const left = /left/.test(compact), right = /right/.test(compact);
+  if (front && left) return 'fl';
+  if (front && right) return 'fr';
+  if (rear && left) return 'rl';
+  if (rear && right) return 'rr';
+  const short = compact.match(/(?:wheel|tyre|tire)\\d*(fl|fr|rl|rr|lf|rf|lr)\\d*/);
+  if (!short) return undefined;
+  return ({ fl: 'fl', fr: 'fr', rl: 'rl', rr: 'rr', lf: 'fl', rf: 'fr', lr: 'rl' } as const)[short[1] as 'fl' | 'fr' | 'rl' | 'rr' | 'lf' | 'rf' | 'lr'];
+}
 type VehicleModelAsset = { prototype: THREE.Object3D; size: THREE.Vector3; center: THREE.Vector3; minY: number; wheelNames: string[]; steerNames: string[] };
 const vehicleModelAssets = new Map<VehicleId, VehicleModelAsset>();
 const settledVehicleIds = new Set<VehicleId>();
@@ -1475,8 +1487,8 @@ function activateVehicle(id: VehicleId) {
   const pivotPositions = new Map<string, THREE.Vector3>();
   const wheelCandidates = new Map<string, THREE.Object3D[]>();
   model.traverse(object => {
-    const name = object.name.toLowerCase(), wheel = name.match(/wheel[_\s-]*(fl|fr|rl|rr)/i);
-    if (wheel) { const code = wheel[1].toLowerCase(), list = wheelCandidates.get(code) || []; list.push(object); wheelCandidates.set(code, list); }
+    const name = object.name.toLowerCase(), code = vehicleWheelCode(name);
+    if (code) { const list = wheelCandidates.get(code) || []; list.push(object); wheelCandidates.set(code, list); }
     const steer = name.match(/steer[_\s-]*(fl|fr)/i);
     if (steer) animatedModelSteering.push({ object, baseRotation: object.rotation.y });
   });
@@ -1484,28 +1496,33 @@ function activateVehicle(id: VehicleId) {
   for (const code of order) {
     const candidates = wheelCandidates.get(code) || [];
     if (!candidates.length) continue;
-    const explicitPivot = candidates.find(candidate =>
-      /(?:pivot|assembly|joint|suspension)/i.test(candidate.name) &&
-      new RegExp('wheel[_\\s-]*' + code, 'i').test(candidate.name)
-    );
     const bounded = candidates.map(candidate => {
       const bounds = new THREE.Box3().setFromObject(candidate), size = bounds.getSize(new THREE.Vector3());
-      return { candidate, bounds, size, volume: size.x * size.y * size.z, maxSize: Math.max(size.x, size.y, size.z) };
-    }).filter(item => item.candidate !== model && item.maxSize < 1.65);
-    const object = explicitPivot ?? bounded.sort((a, b) =>
+      return { candidate, bounds, size, maxSize: Math.max(size.x, size.y, size.z) };
+    }).filter(item => item.candidate !== model && item.maxSize >= .35 && item.maxSize < 1.8);
+    // Keep independent wheel nodes, including extra rear axles; skip nested duplicates.
+    const roots = bounded.filter(item => {
+      let parent = item.candidate.parent;
+      while (parent && parent !== model) {
+        if (bounded.some(other => other.candidate === parent)) return false;
+        parent = parent.parent;
+      }
+      return true;
+    });
+    const wheelNodes = roots.length ? roots : bounded.sort((a, b) =>
       Number(!(a.candidate instanceof THREE.Mesh)) - Number(!(b.candidate instanceof THREE.Mesh)) ||
       Math.abs(a.maxSize - 1) - Math.abs(b.maxSize - 1)
-    )[0]?.candidate ?? candidates.find(candidate => candidate !== model) ?? candidates[0];
-    // Animate the downloaded model's own wheel node in place so its GLB hierarchy and tire placement stay intact.
-    const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
-    const point = wheelBounds.getCenter(new THREE.Vector3());
-    body.worldToLocal(point);
-    const index = point.z < 0 ? (point.x < 0 ? 0 : 1) : (point.x < 0 ? 2 : 3);
-    pivotPositions.set(order[index], point.clone());
-    const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
-    if (object === model) continue;
-    const suspensionPivot = !(object instanceof THREE.Mesh);
-    animatedModelWheels.push({ object, baseRotation: object.rotation.x, basePosition: object.position.clone(), index, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1), suspensionPivot });
+    ).slice(0, 1);
+    for (const item of wheelNodes) {
+      const object = item.candidate, wheelSize = item.bounds.getSize(new THREE.Vector3());
+      const point = item.bounds.getCenter(new THREE.Vector3());
+      body.worldToLocal(point);
+      const index = point.z < 0 ? (point.x < 0 ? 0 : 1) : (point.x < 0 ? 2 : 3);
+      if (!pivotPositions.has(order[index])) pivotPositions.set(order[index], point.clone());
+      const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
+      const suspensionPivot = !(object instanceof THREE.Mesh);
+      animatedModelWheels.push({ object, baseRotation: object.rotation.x, basePosition: object.position.clone(), index, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1), suspensionPivot });
+    }
   }
   order.forEach((key, index) => {
     const point = pivotPositions.get(key);
@@ -1516,11 +1533,11 @@ function activateVehicle(id: VehicleId) {
   });
   if (animatedModelWheels.length) vehicleWheelRadius = animatedModelWheels.reduce((sum, wheel) => sum + wheel.radius, 0) / animatedModelWheels.length;
   vehicleSelect.value = id;
-  if (animatedModelWheels.length !== 4) {
-    vehicleLoadState.textContent = 'RIG CHECK ' + animatedModelWheels.length + '/4';
-    console.warn('Rigged vehicle did not expose four named wheel pivots', id, animatedModelWheels.map(w => w.object.name));
+  if (animatedModelWheels.length < 4) {
+    vehicleLoadState.textContent = 'RIG CHECK ' + animatedModelWheels.length + ' WHEELS';
+    console.warn('Downloaded vehicle has fewer than four recognized wheel nodes', id, animatedModelWheels.map(w => w.object.name));
   } else {
-    vehicleLoadState.textContent = '4 WHEELS ANIMATED';
+    vehicleLoadState.textContent = animatedModelWheels.length + ' WHEELS ANIMATED';
     console.info('Active 3D vehicle:', spec.label, animatedModelWheels.map(w => w.object.name));
   }
   velocity = 0; steering = 0;
@@ -1764,7 +1781,7 @@ async function run() {
           if (object.geometry.attributes.uv && !object.geometry.attributes.uv2) object.geometry.setAttribute('uv2', object.geometry.attributes.uv.clone());
         }
         const name = object.name.toLowerCase();
-        if (/wheel[_\s-]*(fl|fr|rl|rr)/i.test(name)) wheelNames.push(object.name);
+        if (vehicleWheelCode(name)) wheelNames.push(object.name);
         if (/steer[_\s-]*(fl|fr)/i.test(name)) steerNames.push(object.name);
       });
       vehicleModelAssets.set(spec.id, { prototype: gltf.scene, size: bounds.getSize(new THREE.Vector3()), center: bounds.getCenter(new THREE.Vector3()), minY: bounds.min.y, wheelNames, steerNames });
