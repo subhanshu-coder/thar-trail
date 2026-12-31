@@ -151,21 +151,8 @@ const sandAlbedo = proceduralTexture('albedo');
 const sandNormal = proceduralTexture('normal');
 const sandRoughness = proceduralTexture('roughness');
 const sandAO = proceduralTexture('ao');
-function proceduralGrassAlbedo() {
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
-  const ctx = canvas.getContext('2d')!; ctx.fillStyle = '#607747'; ctx.fillRect(0, 0, 512, 512);
-  let seed = 55127;
-  for (let i = 0; i < 22000; i++) {
-    seed = (seed * 1664525 + 1013904223) >>> 0; const x = seed / 4294967296 * 512;
-    seed = (seed * 1664525 + 1013904223) >>> 0; const y = seed / 4294967296 * 512;
-    seed = (seed * 1664525 + 1013904223) >>> 0; const tone = seed % 46;
-    ctx.strokeStyle = 'rgba(' + (67 + tone) + ',' + (91 + tone) + ',' + (45 + tone % 25) + ',.38)';
-    ctx.lineWidth = .65 + (seed % 100) / 150; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ((seed % 13) - 6) * .35, y - 2 - seed % 7); ctx.stroke();
-  }
-  const texture = new THREE.CanvasTexture(canvas); texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 8; texture.colorSpace = THREE.SRGBColorSpace; return texture;
-}
-const grassFallback = proceduralGrassAlbedo();
-const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, map: grassFallback, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.96, metalness: 0 });
+const sandAO = proceduralTexture('ao');
+const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#d9c2a8', vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.94, metalness: 0 });
 const realSandMaps = new THREE.TextureLoader();
 function applySandMap(file: string, assign: (texture: THREE.Texture) => void, color = false) {
   realSandMaps.load('/assets/' + file, texture => {
@@ -176,7 +163,10 @@ function applySandMap(file: string, assign: (texture: THREE.Texture) => void, co
     terrainMaterial.needsUpdate = true;
   }, undefined, error => console.warn('CC0 sand map unavailable:', file, error));
 }
-// Grass starts from the procedural fallback and is replaced by the linked CC0 KTX2 maps when available.
+applySandMap('sand_01_diff_1k.jpg', texture => { terrainMaterial.map = texture; }, true);
+applySandMap('sand_01_nor_gl_1k.jpg', texture => { terrainMaterial.normalMap = texture; });
+applySandMap('sand_01_rough_1k.jpg', texture => { terrainMaterial.roughnessMap = texture; });
+applySandMap('sand_01_ao_1k.jpg', texture => { terrainMaterial.aoMap = texture; });
 const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
 function surfaceDetail(x: number, z: number): number {
   const warped = x + Math.sin(z * 0.0017) * 31;
@@ -733,9 +723,9 @@ function buildCityInfrastructure() {
           const lateral = THREE.MathUtils.clamp((Math.abs(x) - 3.9) / (fillWidth - 3.9), 0, 1), roadBlend = 1 - lateral * lateral * (3 - 2 * lateral);
           const target = THREE.MathUtils.lerp(ground - .035, roadY - .17, roadBlend * rampBlend);
           const y = Math.max(ground - .035, target) + Math.sin(x * .19 + z * .071) * .012;
-          fillPositions.push(x, y, z); fillUvs.push(x / 4, z / 4);
+          fillPositions.push(x, y, z); fillUvs.push(x / 16, z / 16);
           const grain = (Math.sin(x * .19 + z * .071) + Math.sin(z * .13 - x * .024)) * .012;
-          fillColors.push(1, 1, 1);
+          fillColors.push(.53 + grain, .43 + grain * .7, .34 + grain * .45);
           if (i < fillStations && j < fillAcross) {
             const a = baseVertex + i * (fillAcross + 1) + j, b = a + fillAcross + 1;
             fillIndices.push(a, b, a + 1, b, b + 1, a + 1);
@@ -1058,7 +1048,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     positions[k * 3] = wx;
     positions[k * 3 + 1] = THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(d0, e, fx), fz) - data.originElevation + surfaceDetail(wx, wz);
     positions[k * 3 + 2] = wz;
-    uvs[k * 2] = wx / 4; uvs[k * 2 + 1] = wz / 4;
+    uvs[k * 2] = wx / 16; uvs[k * 2 + 1] = wz / 16;
   }
   const indices = new Uint32Array((cols - 1) * (rows - 1) * 6);
   let at = 0;
@@ -1080,7 +1070,11 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     const rock = THREE.MathUtils.clamp((slope - .04) * 2.6 + Math.max(0, heights[k] / 430) * .24, 0, .9);
     const wet = Math.exp(-Math.pow(wx / 95, 2)) * (Math.abs(wz) < 900 ? .22 : 0);
     const grain = Math.sin(wx * .11 + wz * .035) * .018;
-    colors[k * 3] = 1; colors[k * 3 + 1] = 1; colors[k * 3 + 2] = 1;
+    const sandR = .58 + grain, sandG = .52 + grain * .7, sandB = .45 + grain * .45;
+    const rockR = .40 + grain, rockG = .37 + grain * .8, rockB = .34 + grain * .6;
+    let r = THREE.MathUtils.lerp(sandR, rockR, rock), g = THREE.MathUtils.lerp(sandG, rockG, rock), b = THREE.MathUtils.lerp(sandB, rockB, rock);
+    r = THREE.MathUtils.lerp(r, .38, wet); g = THREE.MathUtils.lerp(g, .32, wet); b = THREE.MathUtils.lerp(b, .27, wet);
+    colors[k * 3] = r; colors[k * 3 + 1] = g; colors[k * 3 + 2] = b;
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.Mesh(geometry, terrainMaterial);
@@ -1435,17 +1429,6 @@ async function run() {
   if (renderer instanceof THREE.WebGLRenderer) {
     ktx2Loader = new KTX2Loader().setTranscoderPath('/assets/basis/').detectSupport(renderer);
     gltfLoader.setKTX2Loader(ktx2Loader);
-    void Promise.all([
-      ktx2Loader.loadAsync('https://tevy.dev/materials/putting-green/v1/color-2k.ktx2'),
-      ktx2Loader.loadAsync('https://tevy.dev/materials/putting-green/v1/normal-2k.ktx2'),
-      ktx2Loader.loadAsync('https://tevy.dev/materials/putting-green/v1/orm-2k.ktx2')
-    ]).then(([color, normal, orm]) => {
-      [color, normal, orm].forEach(texture => { texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 8; });
-      color.colorSpace = THREE.SRGBColorSpace;
-      terrainMaterial.map = color; terrainMaterial.normalMap = normal;
-      terrainMaterial.roughnessMap = orm; terrainMaterial.aoMap = orm; terrainMaterial.metalnessMap = orm;
-      terrainMaterial.color.set('#ffffff'); terrainMaterial.needsUpdate = true;
-    }).catch(error => console.warn('CC0 Putting Green KTX2 unavailable; retaining procedural all-grass terrain:', error));
   }
   addCityMainRoad();
   void new THREE.TextureLoader().loadAsync('https://tevy.dev/skies/desert-haze/v1/2k.jpg').then(environment => {
@@ -1581,8 +1564,8 @@ async function run() {
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
     const hillRoll = Math.atan2(right - left, 1.68);
     const hillPitch = Math.atan2(front - rear, 2.32);
-    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.08, Math.abs(velocity) * 0.0025) + impactKick, -0.30, 0.30), 9, dt);
-    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.25, 0.25) + throttle * -0.025 - impactKick * .5, 9, dt);
+    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.05, Math.abs(velocity) * 0.0015) + impactKick, -0.18, 0.18), 4.5, dt);
+    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.16, 0.16) + throttle * -0.012 - impactKick * .25, 4.5, dt);
     const suspensionSteps = Math.max(1, Math.min(5, Math.ceil(dt * 120)));
     const suspensionStep = dt / suspensionSteps;
     for (let step = 0; step < suspensionSteps; step++) wheels.forEach((wheel, i) => {
