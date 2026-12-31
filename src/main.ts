@@ -118,12 +118,13 @@ const meshes = new Map<string, THREE.Mesh>();
 const terrainTiles = new Map<string, TerrainTile>();
 const csmMaterials = new WeakSet<THREE.Material>();
 function registerCsmMaterials(root: THREE.Object3D) {
-  if (!cascadedShadows) return;
+  const csm = cascadedShadows;
+  if (!csm) return;
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) if (!csmMaterials.has(material)) {
-      cascadedShadows.setupMaterial(material);
+      csm.setupMaterial(material);
       material.needsUpdate = true;
       csmMaterials.add(material);
     }
@@ -1236,7 +1237,7 @@ function upgradeVehiclePaint(model: THREE.Object3D) {
       paint.clearcoatRoughness = 0.18;
       paint.clearcoatNormalMap = vehicleFlakeNormal;
       paint.clearcoatNormalScale.set(0.18, 0.18);
-      paint.envMap = dynamicReflectionTarget?.texture;
+      paint.envMap = dynamicReflectionTarget?.texture ?? null;
       paint.envMapIntensity = 0.72;
       return paint;
     });
@@ -1772,7 +1773,8 @@ async function run() {
     const groundHeights = wheels.map(wheel => {
       const p = wheelWorldPosition(wheel);
       return bridgeSurfaceHeight(p.x, p.z) ?? bridgeSurfaceHeight(jeep.position.x, jeep.position.z) ?? jeep.position.y;
-    });
+    });    const ground = groundHeights.reduce((sum, height) => sum + height, 0) / groundHeights.length;
+
     const left = (groundHeights[0] + groundHeights[2]) * 0.5;
     const right = (groundHeights[1] + groundHeights[3]) * 0.5;
     const front = (groundHeights[0] + groundHeights[1]) * 0.5;
