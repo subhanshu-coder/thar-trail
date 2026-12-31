@@ -1944,9 +1944,12 @@ async function run() {
       wheel.object.rotation.x = wheel.baseRotation + wheel.spin;
       const suspensionWheel = wheels[wheel.index];
       if (suspensionWheel && wheel.suspensionPivot) {
+        // Keep the imported tire assembly close to its fender; the chassis still
+        // reacts to full spring travel, while the visible tire mount is limited to 5 cm.
         const parentRotation = wheel.object.parent?.getWorldQuaternion(new THREE.Quaternion()) ?? new THREE.Quaternion();
         const localUp = new THREE.Vector3(0, 1, 0).applyQuaternion(parentRotation.invert()).normalize();
-        wheel.object.position.copy(wheel.basePosition).addScaledVector(localUp, suspensionWheel.travel / wheel.scaleY);
+        const visibleTravel = THREE.MathUtils.clamp(suspensionWheel.travel, -.05, .05);
+        wheel.object.position.copy(wheel.basePosition).addScaledVector(localUp, visibleTravel / wheel.scaleY);
       }
     }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
