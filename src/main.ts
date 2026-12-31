@@ -114,59 +114,29 @@ const meshes = new Map<string, THREE.Mesh>();
 const terrainTiles = new Map<string, TerrainTile>();
 let terrainReady = false;
 
-function proceduralTexture(kind: 'albedo' | 'normal' | 'roughness' | 'ao') {
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-  const image = ctx.createImageData(512, 512);
-  let seed = 19650423;
-  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  for (let i = 0; i < 512 * 512; i++) {
-    const noise = random() - .5, x = i % 512, y = Math.floor(i / 512);
-    const h = (u: number, v: number) => Math.sin(u * .049 + Math.sin(v * .023) * 1.4) * .25 + Math.sin(v * .15 + u * .045) * .07 + Math.sin(u * .011 - v * .017) * .45;
-    if (kind === 'albedo') { const ripple = Math.sin(x * .048 + Math.sin(y * .022) * 1.2); const value = Math.round(215 + noise * 54 + ripple * 12); image.data.set([value, Math.round(value * .92), Math.round(value * .79), 255], i * 4); }
-    else if (kind === 'normal') {
-      const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1);
-      const nx = -dx * 2.5, ny = -dy * 2.5, nz = 1, length = Math.hypot(nx, ny, nz);
-      image.data.set([Math.round((nx / length * .5 + .5) * 255), Math.round((ny / length * .5 + .5) * 255), Math.round((nz / length * .5 + .5) * 255), 255], i * 4);
-    } else if (kind === 'roughness') { const value = Math.round(198 + noise * 58 + Math.sin(x * .08 + y * .03) * 9); image.data.set([value, value, value, 255], i * 4); }
-    else { const cavity = Math.max(0, h(x + 1, y) + h(x - 1, y) + h(x, y + 1) + h(x, y - 1) - 4 * h(x, y)); const value = Math.round(246 - cavity * 70 - Math.abs(noise) * 12); image.data.set([value, value, value, 255], i * 4); }
-  }
-  ctx.putImageData(image, 0, 0);
-  if (kind === 'albedo') {
-    for (let i = 0; i < 9500; i++) {
-      const x = random() * 512, y = random() * 512, radius = .4 + random() * 2.8;
-      const shade = Math.floor(132 + random() * 72);
-      ctx.fillStyle = 'rgba(' + (shade + 40) + ',' + (shade + 20) + ',' + (shade - 6) + ',' + (.08 + random() * .18) + ')';
-      ctx.beginPath(); ctx.ellipse(x, y, radius * 1.4, radius, random() * Math.PI, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.globalAlpha = .12; ctx.strokeStyle = '#815f3c'; ctx.lineWidth = 1.4;
-    for (let y = -20; y < 540; y += 22) { ctx.beginPath(); ctx.moveTo(-10, y); ctx.bezierCurveTo(150, y - 5, 350, y + 7, 525, y - 3); ctx.stroke(); }
-    ctx.globalAlpha = 1;
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 8;
-  if (kind === 'albedo') texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-const sandAlbedo = proceduralTexture('albedo');
-const sandNormal = proceduralTexture('normal');
-const sandRoughness = proceduralTexture('roughness');
-const sandAO = proceduralTexture('ao');
-const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#d9c2a8', vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.94, metalness: 0 });
-const realSandMaps = new THREE.TextureLoader();
-function applySandMap(file: string, assign: (texture: THREE.Texture) => void, color = false) {
-  realSandMaps.load('/assets/' + file, texture => {
+const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#c7bdad', roughness: 0.96, metalness: 0 });
+async function loadSeabedSandMaps(loader: KTX2Loader, renderer: THREE.WebGLRenderer | WebGPURenderer) {
+  if (renderer instanceof WebGPURenderer) await loader.detectSupportAsync(renderer);
+  const [color, normal, orm] = await Promise.all([
+    loader.loadAsync('https://tevy.dev/materials/seabed-sand/v1/color-2k.ktx2'),
+    loader.loadAsync('https://tevy.dev/materials/seabed-sand/v1/normal-2k.ktx2'),
+    loader.loadAsync('https://tevy.dev/materials/seabed-sand/v1/orm-2k.ktx2')
+  ]);
+  for (const texture of [color, normal, orm]) {
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = 8;
-    if (color) texture.colorSpace = THREE.SRGBColorSpace;
-    assign(texture);
-    terrainMaterial.needsUpdate = true;
-  }, undefined, error => console.warn('CC0 sand map unavailable:', file, error));
+  }
+  color.colorSpace = THREE.SRGBColorSpace;
+  terrainMaterial.map = color;
+  terrainMaterial.normalMap = normal;
+  // Tevy ORM stores ambient occlusion in R and roughness in G.
+  terrainMaterial.aoMap = orm;
+  terrainMaterial.roughnessMap = orm;
+  terrainMaterial.aoMapIntensity = 1.05;
+  terrainMaterial.color.set('#ffffff');
+  terrainMaterial.needsUpdate = true;
+  console.info('Loaded CC0 Rippled Seabed Sand 2K material maps.');
 }
-applySandMap('sand_01_diff_1k.jpg', texture => { terrainMaterial.map = texture; }, true);
-applySandMap('sand_01_nor_gl_1k.jpg', texture => { terrainMaterial.normalMap = texture; });
-applySandMap('sand_01_rough_1k.jpg', texture => { terrainMaterial.roughnessMap = texture; });
-applySandMap('sand_01_ao_1k.jpg', texture => { terrainMaterial.aoMap = texture; });
 const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
 function surfaceDetail(x: number, z: number): number {
   const warped = x + Math.sin(z * 0.0017) * 31;
@@ -1181,7 +1151,7 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     positions[k * 3] = wx;
     positions[k * 3 + 1] = THREE.MathUtils.lerp(THREE.MathUtils.lerp(a, b, fx), THREE.MathUtils.lerp(d0, e, fx), fz) - data.originElevation + surfaceDetail(wx, wz);
     positions[k * 3 + 2] = wz;
-    uvs[k * 2] = wx / 16; uvs[k * 2 + 1] = wz / 16;
+    uvs[k * 2] = wx / 4; uvs[k * 2 + 1] = wz / 4;
   }
   const indices = new Uint32Array((cols - 1) * (rows - 1) * 6);
   let at = 0;
@@ -1196,20 +1166,6 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeVertexNormals();
   const normals = geometry.getAttribute('normal');
-  const colors = new Float32Array(cols * rows * 3);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const k = j * cols + i, wx = data.x + (i / subdivisions) * data.spacingX, wz = data.z + (j / subdivisions) * data.spacingZ;
-    const slope = 1 - Math.max(0, normals.getY(k));
-    const rock = THREE.MathUtils.clamp((slope - .04) * 2.6 + Math.max(0, heights[k] / 430) * .24, 0, .9);
-    const wet = Math.exp(-Math.pow(wx / 95, 2)) * (Math.abs(wz) < 900 ? .22 : 0);
-    const grain = Math.sin(wx * .11 + wz * .035) * .018;
-    const sandR = .78 + grain, sandG = .68 + grain * .7, sandB = .50 + grain * .45;
-    const rockR = .55 + grain, rockG = .45 + grain * .8, rockB = .31 + grain * .6;
-    let r = THREE.MathUtils.lerp(sandR, rockR, rock), g = THREE.MathUtils.lerp(sandG, rockG, rock), b = THREE.MathUtils.lerp(sandB, rockB, rock);
-    r = THREE.MathUtils.lerp(r, .48, wet); g = THREE.MathUtils.lerp(g, .40, wet); b = THREE.MathUtils.lerp(b, .29, wet);
-    colors[k * 3] = r; colors[k * 3 + 1] = g; colors[k * 3 + 2] = b;
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.Mesh(geometry, terrainMaterial);
   mesh.receiveShadow = true;
   mesh.frustumCulled = true;
@@ -1565,6 +1521,12 @@ async function run() {
     ktx2Loader = new KTX2Loader().setTranscoderPath('/assets/basis/').detectSupport(renderer);
     gltfLoader.setKTX2Loader(ktx2Loader);
   }
+  const terrainKtxLoader = ktx2Loader ?? new KTX2Loader().setTranscoderPath('/assets/basis/');
+  void loadSeabedSandMaps(terrainKtxLoader, renderer).catch(error => {
+    console.error('CC0 Rippled Seabed Sand maps failed to load:', error);
+    status.textContent = 'SEABED SAND MAP FAILED · CHECK NETWORK';
+    status.classList.add('error');
+  });
   addCityMainRoad();
   void new RGBELoader().loadAsync('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloppenheim_03_puresky_2k.hdr').then(environment => {
     environment.mapping = THREE.EquirectangularReflectionMapping;
