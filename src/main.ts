@@ -325,6 +325,7 @@ function buildCityStreetNetwork() {
     registerCityRoad(street.map(point => [point.x, point.z]), 6.5, 'tertiary');
   }
   scene.add(group); cityStreetGroup = group;
+  buildGuardrails();
 }
 function placeCityLandmark(prototype: THREE.Object3D | undefined, key: string, x: number, z: number, targetHeight: number, yaw = 0) {
   if (!prototype || !terrainReady || placedCityLandmarks.has(key)) return;
@@ -907,11 +908,12 @@ function buildHillLoopRoad() {
     }
   }
   scene.add(group); hillLoopGroup = group;
+  buildGuardrails();
 }
 function buildGuardrails() {
   if (!cityInfrastructureBuilt || !guardrailPrototype) return;
   const center = Math.round(jeep.position.z / 300) * 300;
-  if (Number.isFinite(guardrailBuildCenter) && Math.abs(center - guardrailBuildCenter) < 600) return;
+  // Keys make rebuilds idempotent; rerun this when new city roads are registered.
   const bounds = new THREE.Box3().setFromObject(guardrailPrototype), modelSize = bounds.getSize(new THREE.Vector3());
   const longAxisIsX = modelSize.x >= modelSize.z;
   createRepeatedBatches(guardrailPrototype, 22000, true, guardrailBatches);
@@ -932,6 +934,46 @@ function buildGuardrails() {
     appendRepeatedModel(guardrailBatches, transform.matrix);
     addHouseCollision(x, z, .38, 2.2, 0);
     guardrailSectionKeys.add(key);
+  }
+  for (let roadIndex = 1; roadIndex < worldRoads.length; roadIndex++) {
+    const road = worldRoads[roadIndex];
+    let along = 0, nextStation = 0;
+    for (let segment = 1; segment < road.points.length; segment++) {
+      const a = road.points[segment - 1], b = road.points[segment], dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+      if (length < .01) continue;
+      while (nextStation <= along + length) {
+        const t = (nextStation - along) / length;
+        if (t >= 0 && t < 1) {
+          const x0 = a[0] + dx * t, z0 = a[1] + dz * t;
+          let nearJunction = false;
+          for (let otherIndex = 0; otherIndex < worldRoads.length && !nearJunction; otherIndex++) {
+            if (otherIndex === roadIndex) continue;
+            const other = worldRoads[otherIndex];
+            if (x0 < other.minX - 14 || x0 > other.maxX + 14 || z0 < other.minZ - 14 || z0 > other.maxZ + 14) continue;
+            for (let j = 1; j < other.points.length; j++) {
+              const p = other.points[j - 1], q = other.points[j], vx = q[0] - p[0], vz = q[1] - p[1], len2 = vx * vx + vz * vz;
+              const u = len2 ? THREE.MathUtils.clamp(((x0 - p[0]) * vx + (z0 - p[1]) * vz) / len2, 0, 1) : 0;
+              if (Math.hypot(x0 - p[0] - vx * u, z0 - p[1] - vz * u) < (road.width + other.width) * .5 + 8) { nearJunction = true; break; }
+            }
+          }
+          const heading = Math.atan2(dx, dz), sideOffset = road.width * .5 + 1.8;
+          for (const side of [-1, 1]) {
+            const key = 'road:' + roadIndex + ':' + Math.round(nextStation / 4) + ':' + side;
+            if (guardrailSectionKeys.has(key)) continue;
+            guardrailSectionKeys.add(key);
+            if (nearJunction) continue;
+            const x = x0 + Math.cos(heading) * sideOffset * side, z = z0 - Math.sin(heading) * sideOffset * side;
+            const y = (terrainHeight(x, z) ?? terrainHeight(x0, z0) ?? 0) + .12;
+            const yaw = heading + (longAxisIsX ? Math.PI / 2 : 0) + (side < 0 ? Math.PI : 0);
+            transform.position.set(x, y, z); transform.rotation.set(0, yaw, 0); transform.scale.set(1, 1, 1); transform.updateMatrix();
+            appendRepeatedModel(guardrailBatches, transform.matrix);
+            addHouseCollision(x, z, .38, 2.2, -yaw);
+          }
+        }
+        nextStation += 4;
+      }
+      along += length;
+    }
   }
   guardrailBuildCenter = center;
 }
