@@ -813,7 +813,7 @@ function disposeRoadGroup(group: THREE.Group | undefined) {
     if (!(object instanceof THREE.Mesh)) return;
     object.geometry.dispose();
     const materials = Array.isArray(object.material) ? object.material : [object.material];
-    materials.forEach(material => { if (material.map && material.map !== sandAlbedo) material.map.dispose(); material.dispose(); });
+    materials.forEach(material => { if (material.map && material.map !== terrainMaterial.map) material.map.dispose(); material.dispose(); });
   });
 }
 function makeRoadSurfaceMaterial() {
