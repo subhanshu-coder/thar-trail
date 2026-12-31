@@ -1494,8 +1494,8 @@ async function run() {
     environment.mapping = THREE.EquirectangularReflectionMapping;
     environment.colorSpace = THREE.SRGBColorSpace;
     scene.environment = environment;
-    scene.background = environment;
-    scene.environmentIntensity = 0.42;
+    scene.background = new THREE.Color('#a9c7de');
+    scene.environmentIntensity = 0.32;
     scene.remove(sky);
     clouds.forEach(cloud => { cloud.visible = false; });
   }).catch(error => console.warn('CC0 Desert Haze sky unavailable; retaining the local pale dusty sky:', error));
