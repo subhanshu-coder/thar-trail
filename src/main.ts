@@ -1648,10 +1648,9 @@ async function run() {
       placeLinkedLandscapeModels();
     }).catch(error => console.warn('CC0 Mint cactus desert landscape unavailable; existing sparse cactus models remain:', error));
   };
-  // Keep a drivable vehicle on screen while the GLB models stream in.
-  // activateVehicle() replaces this visible fallback with the downloaded 3D asset.
-  activateFallbackVehicle(activeVehicleSpec);
-  vehicleLoadState.textContent = 'LOADING REAL 4×4 · VEHICLE READY';
+  // Display only downloaded vehicle assets. Keep the old blockout hidden.
+  blockoutParts.forEach(part => { part.visible = false; });
+  vehicleLoadState.textContent = 'LOADING DOWNLOADED 3D VEHICLES';
   vehicleSpecs.forEach(spec => {
     void gltfLoader.loadAsync('/assets/' + spec.file).then(gltf => {
       const bounds = new THREE.Box3().setFromObject(gltf.scene);
@@ -1679,13 +1678,12 @@ async function run() {
       const option = vehicleSelect.querySelector<HTMLOptionElement>('option[value="' + spec.id + '"]');
       if (option) option.disabled = true;
       settledVehicleIds.add(spec.id);
-      if (!currentVehicleNode && !fallbackVariantNode) activateFallbackVehicle(spec);
       if (!currentVehicleNode) {
         const failed = settledVehicleIds.size === vehicleSpecs.length;
         vehicleLoadState.textContent = failed
-          ? '3D MODEL UNAVAILABLE · PLAYABLE VEHICLE READY'
-          : 'LOADING VEHICLE ' + settledVehicleIds.size + '/' + vehicleSpecs.length;
-        if (failed) console.error('All vehicle GLBs failed; keeping the visible drivable fallback. First error:', message);
+          ? '3D MODEL LOAD FAILED · ' + message.slice(0, 26)
+          : 'LOADING DOWNLOADED MODEL ' + settledVehicleIds.size + '/' + vehicleSpecs.length;
+        if (failed) console.error('All downloaded vehicle GLBs failed to load. First error:', message);
       }
       startSceneryAssets();
     });
