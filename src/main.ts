@@ -55,20 +55,20 @@ window.addEventListener('error', event => showFatalError(event.error || event.me
 window.addEventListener('unhandledrejection', event => showFatalError(event.reason));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#c5b8a7');
-scene.fog = new THREE.FogExp2('#c5b8a7', 0.000045);
+scene.fog = new THREE.FogExp2('#d5d1c7', 0.000028);
 const sky = new Sky();
 sky.scale.setScalar(120000);
-sky.material.uniforms.turbidity.value = 7.2;
-sky.material.uniforms.rayleigh.value = 0.72;
+sky.material.uniforms.turbidity.value = 4.8;
+sky.material.uniforms.rayleigh.value = 1.35;
 sky.material.uniforms.mieCoefficient.value = 0.012;
 sky.material.uniforms.mieDirectionalG.value = 0.86;
 const sunVector = new THREE.Vector3();
-sunVector.setFromSphericalCoords(1, THREE.MathUtils.degToRad(56), THREE.MathUtils.degToRad(210));
+sunVector.setFromSphericalCoords(1, THREE.MathUtils.degToRad(36), THREE.MathUtils.degToRad(205));
 sky.material.uniforms.sunPosition.value.copy(sunVector);
 scene.add(sky);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.5, 35000);
-scene.add(new THREE.HemisphereLight(0xe7eef2, 0x514a40, 0.78));
-const sun = new THREE.DirectionalLight(0xffe7ca, 1.72);
+scene.add(new THREE.HemisphereLight(0xf2f5f7, 0x625b4f, 1.05));
+const sun = new THREE.DirectionalLight(0xfff2df, 2.0);
 sun.position.copy(sunVector.clone().multiplyScalar(5000));
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -912,15 +912,22 @@ function buildGuardrails() {
   if (!cityInfrastructureBuilt || !guardrailPrototype) return;
   const center = Math.round(jeep.position.z / 300) * 300;
   if (Number.isFinite(guardrailBuildCenter) && Math.abs(center - guardrailBuildCenter) < 600) return;
-  createRepeatedBatches(guardrailPrototype, 22000, false, guardrailBatches);
+  const bounds = new THREE.Box3().setFromObject(guardrailPrototype), modelSize = bounds.getSize(new THREE.Vector3());
+  const longAxisIsX = modelSize.x >= modelSize.z;
+  createRepeatedBatches(guardrailPrototype, 22000, true, guardrailBatches);
   const transform = new THREE.Object3D();
   const start = center - 1800, end = center + 1800;
   for (let z = start; z <= end; z += 4) for (const side of [-1, 1]) {
     const key = Math.round(z / 4) + ':' + side; if (guardrailSectionKeys.has(key)) continue;
-    const x = side * 6.8, roadY = bridgeSurfaceHeight(0, z) ?? terrainHeight(0, z), ground = terrainHeight(x, z);
-    if (ground === undefined || roadY === undefined) continue;
-    const y = Math.max(roadY - .03, ground), orientation = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-    transform.position.set(x, y, side > 0 ? z - 2 : z + 2);
+    const joinsLoop = Math.abs(z - 560) < 34 || Math.abs(z + 640) < 34;
+    const joinsCityStreet = side < 0 && [160, 280, 400, 520, 640].some(joinZ => Math.abs(z - joinZ) < 18);
+    if (joinsLoop || joinsCityStreet) { guardrailSectionKeys.add(key); continue; }
+    const x = side * 6.8, centerRoadY = bridgeSurfaceHeight(0, z) ?? terrainHeight(0, z), sideGround = terrainHeight(x, z);
+    if (sideGround === undefined || centerRoadY === undefined) continue;
+    const distance = Math.abs(z), bridgeBlend = 1 - THREE.MathUtils.smoothstep(distance, 34, 110);
+    const y = THREE.MathUtils.lerp(sideGround + .12, centerRoadY + .12, bridgeBlend);
+    const orientation = longAxisIsX ? side * Math.PI / 2 : (side > 0 ? 0 : Math.PI);
+    transform.position.set(x, y, z);
     transform.rotation.set(0, orientation, 0); transform.scale.set(1, 1, 1); transform.updateMatrix();
     appendRepeatedModel(guardrailBatches, transform.matrix);
     addHouseCollision(x, z, .38, 2.2, 0);
@@ -1285,12 +1292,17 @@ function activateVehicle(id: VehicleId) {
       while (current && current !== model) { if (current === ancestor) return true; current = current.parent; }
       return current === ancestor;
     });
-    let object = candidates[0];
-    while (object !== model && !containsAll(object)) object = object.parent ?? model;
-    if (object === model) object = candidates[0];
-    const point = object.getWorldPosition(new THREE.Vector3()); body.worldToLocal(point);
-    pivotPositions.set(code, point.clone());
+    // Never spin the vehicle root as a shortcut for a multi-mesh wheel. Select
+    // the largest local assembly that still fits inside a real tire-sized bound.
+    const localAssemblies = candidates.map(candidate => {
+      const bounds = new THREE.Box3().setFromObject(candidate), size = bounds.getSize(new THREE.Vector3());
+      return { candidate, bounds, size, volume: size.x * size.y * size.z, maxSize: Math.max(size.x, size.y, size.z) };
+    }).filter(item => item.candidate !== model && item.maxSize < 1.65);
+    const chosen = localAssemblies.sort((a, b) => b.volume - a.volume)[0];
+    const object = chosen?.candidate ?? candidates.find(candidate => candidate !== model) ?? candidates[0];
     const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
+    const point = wheelBounds.getCenter(new THREE.Vector3()); body.worldToLocal(point);
+    pivotPositions.set(code, point.clone());
     const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
     animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
   }
@@ -1555,7 +1567,7 @@ async function run() {
       }
       physicsAccumulator -= fixedStep;
     }
-    jeep.rotation.y = yaw;
+    jeep.rotation.set(0, yaw, 0);
 
     const groundHeights = wheels.map(wheel => {
       const p = wheelWorldPosition(wheel);
@@ -1569,8 +1581,8 @@ async function run() {
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
     const hillRoll = Math.atan2(right - left, 1.68);
     const hillPitch = Math.atan2(front - rear, 2.32);
-    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.05, Math.abs(velocity) * 0.0015) + impactKick, -0.18, 0.18), 4.5, dt);
-    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.16, 0.16) + throttle * -0.012 - impactKick * .25, 4.5, dt);
+    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.035, Math.abs(velocity) * 0.001) + impactKick, -0.10, 0.10), 4.5, dt);
+    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.10, 0.10) + throttle * -0.008 - impactKick * .15, 4.5, dt);
     const suspensionSteps = Math.max(1, Math.min(5, Math.ceil(dt * 120)));
     const suspensionStep = dt / suspensionSteps;
     for (let step = 0; step < suspensionSteps; step++) wheels.forEach((wheel, i) => {
