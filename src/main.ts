@@ -1329,7 +1329,7 @@ for (const z of [-1.16, 1.16]) for (const x of [-.84, .84]) {
   wheels.push({ pivot, spin, tire, front: z < 0, x, z, baseY: 0.54, travel: 0, travelVelocity: 0 });
 }
 const blockoutParts = [...body.children];
-blockoutParts.forEach(part => part.traverse(object => object.layers.set(1)));
+blockoutParts.forEach(part => part.traverse(object => object.layers.enable(0)));
 let fallbackVariantNode: THREE.Group | undefined;
 
 function activateFallbackVehicle(spec: VehicleSpec) {
@@ -1373,8 +1373,8 @@ function activateFallbackVehicle(spec: VehicleSpec) {
     addBox('trail 4x4 roof panel', [1.84, .1, 1.66], [0, 2.3, .15], trim);
   }
   body.add(variant);
-  variant.traverse(object => object.layers.set(1));
-  blockoutParts.forEach(part => part.traverse(object => object.layers.set(1)));
+  variant.traverse(object => object.layers.enable(0));
+  blockoutParts.forEach(part => part.traverse(object => object.layers.enable(0)));
   fallbackVariantNode = variant;
   activeVehicleSpec = spec;
   requestedVehicleId = spec.id;
@@ -1408,7 +1408,7 @@ function activateVehicle(id: VehicleId) {
   model.position.set(-center.x * scale, -minY * scale, -center.z * scale);
   model.rotation.y = Math.PI;
   model.updateMatrixWorld(true);
-  model.traverse(object => object.layers.set(1));
+  model.traverse(object => object.layers.enable(0));
   if (currentVehicleNode) body.remove(currentVehicleNode);
   blockoutParts.forEach(part => { part.visible = false; });
   body.add(model);
@@ -1985,7 +1985,9 @@ async function run() {
       worldBlurMaterial.uniforms.tDiffuse.value = worldBlurTarget.texture;
       const oldBackground = scene.background;
       camera.layers.set(0);
+      jeep.visible = false;
       renderer.setRenderTarget(worldBlurTarget); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null);
+      jeep.visible = true;
       scene.background = null;
       renderer.autoClear = false; renderer.clear(true, true, true); renderer.render(worldBlurScene, worldBlurCamera);
       renderer.clearDepth(); camera.layers.set(1); renderer.render(scene, camera);
