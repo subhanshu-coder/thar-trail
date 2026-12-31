@@ -1697,11 +1697,11 @@ async function run() {
     ? new THREE.WebGLRenderTarget(Math.max(1, Math.floor(innerWidth * adaptivePixelRatio * .68)), Math.max(1, Math.floor(innerHeight * adaptivePixelRatio * .68)), { depthBuffer: true, stencilBuffer: false })
     : undefined;
   const worldBlurScene = new THREE.Scene();
-  const worldBlurCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const worldBlurCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10); worldBlurCamera.position.z = 1;
   const worldBlurMaterial = new THREE.ShaderMaterial({
     uniforms: { tDiffuse: { value: worldBlurTarget?.texture ?? null }, uDirection: { value: new THREE.Vector2(0, 1) }, uStrength: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform vec2 uDirection; uniform float uStrength; varying vec2 vUv; void main(){ vec4 color = texture2D(tDiffuse, vUv) * 0.20; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -1.0) * 0.16; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 1.0) * 0.16; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -2.0) * 0.12; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 2.0) * 0.12; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -3.0) * 0.08; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 3.0) * 0.08; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -4.0) * 0.04; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 4.0) * 0.04; gl_FragColor = color; #include <tonemapping_fragment> #include <colorspace_fragment> }',
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform vec2 uDirection; uniform float uStrength; varying vec2 vUv; void main(){ vec4 color = texture2D(tDiffuse, vUv) * 0.20; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -1.0) * 0.16; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 1.0) * 0.16; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -2.0) * 0.12; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 2.0) * 0.12; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -3.0) * 0.08; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 3.0) * 0.08; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -4.0) * 0.04; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 4.0) * 0.04; gl_FragColor = color;\\n#include <tonemapping_fragment>\\n#include <colorspace_fragment>\\n}',
     depthTest: false, depthWrite: false
   });
   if (worldBlurTarget) worldBlurScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), worldBlurMaterial));
