@@ -192,7 +192,7 @@ const collisionCells = new Map<string, number[]>();
 const mappedTreeLocations: [number, number][] = [];
 const placedTreeKeys = new Set<string>();
 let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, apartmentPrototype: THREE.Object3D | undefined, castleKeepPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined;
-let expressRoadPrototype: THREE.Object3D | undefined, guardrailPrototype: THREE.Object3D | undefined, graniteBoulderPrototype: THREE.Object3D | undefined, saguaroPrototype: THREE.Object3D | undefined, redSandstoneArchPrototype: THREE.Object3D | undefined, redSandstoneMesaPrototype: THREE.Object3D | undefined, horseChestnutPrototype: THREE.Object3D | undefined;
+let expressRoadPrototype: THREE.Object3D | undefined, guardrailPrototype: THREE.Object3D | undefined, graniteBoulderPrototype: THREE.Object3D | undefined, saguaroPrototype: THREE.Object3D | undefined, redSandstoneArchPrototype: THREE.Object3D | undefined, redSandstoneMesaPrototype: THREE.Object3D | undefined, horseChestnutPrototype: THREE.Object3D | undefined, mintRedMesaPrototype: THREE.Object3D | undefined, cactusDesertPrototype: THREE.Object3D | undefined;
 type RepeatedModelBatch = { mesh: THREE.InstancedMesh; sourceMatrix: THREE.Matrix4; count: number };
 let cityRoadFallback: THREE.Mesh | undefined, bridgeSupportsBuilt = false, roadFurnitureBuilt = false, guardrailBuildCenter = Number.NaN;
 let highwayGroup: THREE.Group | undefined, hillLoopGroup: THREE.Group | undefined, cityStreetGroup: THREE.Group | undefined, highwayBuildCenter = Number.NaN;
@@ -362,6 +362,8 @@ function placeCityLandmarks() {
   placeCityLandmark(apartmentPrototype, 'apartment:1', -218, 190, 20, 0);
   placeCityLandmark(apartmentPrototype, 'apartment:2', -218, 420, 20, 0);
   placeCityLandmark(apartmentPrototype, 'apartment:3', -218, 610, 20, 0);
+  placeCityLandmark(apartmentPrototype, 'apartment:4', -310, 160, 18, 0);
+  placeCityLandmark(apartmentPrototype, 'apartment:5', -310, 580, 18, 0);
   placeCityLandmark(castleKeepPrototype, 'castle-keep', -360, 370, 28, -.2);
 }
 function buildCustomSettlement() {
@@ -562,7 +564,7 @@ function bridgeSurfaceHeight(x: number, z: number): number | undefined {
   return Math.max(THREE.MathUtils.lerp(bridgeDeckY, ground, smooth), ground + .24);
 }
 function riverCenterAt(x: number) { return 5 * Math.sin((x - 10) * .0015) + 1.8 * Math.sin((x - 10) * .005); }
-function riverHalfWidthAt(x: number) { return 27 + 2.5 * Math.sin(x * .003) + 64 * THREE.MathUtils.smoothstep(x, 90, 980); }
+function riverHalfWidthAt(x: number) { return 35 + 2.5 * Math.sin(x * .003) + 86 * THREE.MathUtils.smoothstep(x, 90, 980); }
 function riverSurfaceAt(x: number, z: number) {
   const centerZ = riverCenterAt(x), centerGround = terrainHeight(x, centerZ) ?? terrainHeight(x, 0) ?? 28;
   const bank = terrainHeight(x, z), channelLevel = centerGround + .48;
@@ -774,7 +776,7 @@ function buildCityInfrastructure() {
     }
     const waterGeometry = new THREE.BufferGeometry(); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
     riverSurfaceGeometry = waterGeometry;
-    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, roughness: .17, metalness: .04, transparent: true, opacity: .74, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
+    const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, roughness: .17, metalness: .04, transparent: true, opacity: .82, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
     water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
     cityInfrastructureBuilt = true;
     buildHillLoopRoad(); buildCityStreetNetwork();
@@ -1106,6 +1108,33 @@ function placeLinkedLandscapeModels() {
   if (redSandstoneMesaPrototype) {
     placeLinkedModel(redSandstoneMesaPrototype, 'sandstone-mesa-west', -480, -510, 1, -.18);
     placeLinkedModel(redSandstoneMesaPrototype, 'sandstone-mesa-east', 470, -520, .88, .14);
+  }
+  if (mintRedMesaPrototype) {
+    const mesas: [number, number, number, number][] = [
+      [-1320, -1320, 80, -.16], [1310, -1280, 72, .2], [-1480, -300, 68, .1],
+      [1480, 250, 70, -.14], [-1270, 1120, 78, .18], [1280, 1290, 74, -.2]
+    ];
+    for (let i = 0; i < mesas.length; i++) {
+      const [x, z, scale, angle] = mesas[i];
+      placeLinkedModel(mintRedMesaPrototype, 'mint-red-mesa:' + i, x, z, scale, angle);
+    }
+  }
+  if (cactusDesertPrototype) {
+    const cactusBounds = new THREE.Box3().setFromObject(cactusDesertPrototype), cactusCenter = cactusBounds.getCenter(new THREE.Vector3());
+    for (let i = 0; i < 14; i++) {
+      const x = -1460 + i * 218 + (stableRiverNoise(i, 1, 44) - .5) * 92;
+      const side = i % 2 ? 1 : -1;
+      const z = riverCenterAt(x) + side * (riverHalfWidthAt(x) + 125 + stableRiverNoise(i, 2, 51) * 210);
+      const key = 'mint-cactus-cluster:' + i;
+      if (linkedLandscapeKeys.has(key) || nearRoad(x, z, 38)) continue;
+      const ground = terrainHeight(x, z); if (ground === undefined) continue;
+      const cluster = cactusDesertPrototype.clone(true), scale = 8.5 + stableRiverNoise(i, 3, 17) * 3.2;
+      cluster.scale.setScalar(scale);
+      cluster.rotation.y = stableRiverNoise(i, 4, 29) * Math.PI * 2;
+      cluster.position.set(x - cactusCenter.x * scale, ground - cactusBounds.min.y * scale - scale * .12, z - cactusCenter.z * scale);
+      cluster.traverse(node => { if (node instanceof THREE.Mesh) { node.castShadow = false; node.receiveShadow = false; } });
+      scene.add(cluster); linkedLandscapeKeys.add(key);
+    }
   }
   if (horseChestnutPrototype) for (const roadZ of [-830, -560, -290, 290, 560, 830]) for (const side of [-1, 1]) {
     placeLinkedModel(horseChestnutPrototype, 'horse-chestnut:' + roadZ + ':' + side, side * 15.5, roadZ, .42 + (Math.abs(roadZ) % 200) / 1200, (roadZ + side * 113) * .01);
@@ -1563,6 +1592,12 @@ async function run() {
   void gltfLoader.loadAsync('https://tevy.dev/models/red-sandstone-arch/v1/lod1.glb').then(gltf => { redSandstoneArchPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 sandstone arch GLB unavailable; no arch fallback is placed:', error));
   void gltfLoader.loadAsync('https://tevy.dev/models/red-sandstone-mesa/v1/lod1.glb').then(gltf => { redSandstoneMesaPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 sandstone mesa GLB unavailable; no mesa fallback is placed:', error));
   void gltfLoader.loadAsync('https://tevy.dev/models/horse-chestnut/v1/lod2.glb').then(gltf => { horseChestnutPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 horse chestnut GLB unavailable; existing desert trees remain:', error));
+  void gltfLoader.loadAsync('https://mint.gg/free-3d-models/download/red-desert-mesa.glb').then(gltf => { mintRedMesaPrototype = gltf.scene; mintRedMesaPrototype.traverse(node => { if (node.name.toLowerCase().includes('plant')) node.visible = false; }); placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 Mint Red Desert Mesa unavailable; existing sandstone mesas remain:', error));
+  void gltfLoader.loadAsync('https://mint.gg/free-3d-models/download/cactus-desert-landscape.glb').then(gltf => {
+    cactusDesertPrototype = gltf.scene;
+    cactusDesertPrototype.traverse(node => { const name = node.name.toLowerCase(); if (name.includes('terrain') || name === 'side') node.visible = false; });
+    placeLinkedLandscapeModels();
+  }).catch(error => console.warn('CC0 Mint cactus desert landscape unavailable; existing sparse cactus models remain:', error));
   blockoutParts.forEach(part => { part.visible = false; });
   vehicleLoadState.textContent = 'LOADING REAL 4×4';
   vehicleSpecs.forEach(spec => {
@@ -1708,7 +1743,7 @@ async function run() {
       }
     }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
-    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * 1.05 % 1);
+    if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * 1.7 % 1);
     let safeChassisY = -Infinity;
     wheels.forEach((wheel, i) => {
       const wheelCenterOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y;
