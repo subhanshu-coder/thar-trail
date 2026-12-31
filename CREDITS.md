@@ -2,7 +2,7 @@
 
 - Three.js — MIT license.
 - geotiff.js — MIT license (retained as a dependency for optional real DEM experiments; the shipped custom-city world uses generated terrain instead).
-- [Sand 01](https://polyhaven.com/a/sand_01) by Poly Haven — color, normal, roughness, and ambient occlusion maps; CC0. Used on the generated desert terrain.
+- [Rippled Seabed Sand](https://tevy.dev/materials/seabed-sand) by tevy — 2K color, OpenGL normal, and ORM maps (ambient occlusion and roughness); CC0 1.0. Applied to the streamed terrain at its 4 m tile scale.
 - [Rogland Overcast](https://polyhaven.com/a/rogland_overcast) by Greg Zaal, Poly Haven — 2K HDRI environment; CC0.
 - [Off-Road 4x4](https://tevy.dev/models/offroad-4x4) by tevy — 4.2 m boxy two-door 4×4 GLB with named wheel and steering pivots; CC0 1.0. First selectable playable vehicle.
 - [Dune Buggy](https://tevy.dev/models/dune-buggy) by tevy — 3.8 m open-frame vehicle GLB with named wheel and steering pivots; CC0 1.0. Selectable playable vehicle.
