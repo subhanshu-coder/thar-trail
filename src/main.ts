@@ -4,10 +4,6 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
-import { CSM } from 'three/addons/csm/CSM.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { PostProcessing } from 'three/webgpu';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
@@ -76,7 +72,7 @@ scene.add(new THREE.HemisphereLight(0xf2f5f7, 0x625b4f, 1.05));
 const sun = new THREE.DirectionalLight(0xfff2df, 2.0);
 sun.position.copy(sunVector.clone().multiplyScalar(5000));
 sun.castShadow = true;
-sun.shadow.mapSize.set(768, 768);
+sun.shadow.mapSize.set(1536, 1536);
 sun.shadow.camera.left = -50; sun.shadow.camera.right = 50; sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
 sun.shadow.bias = -0.0002;
 scene.add(sun);
@@ -117,19 +113,6 @@ for (let i = 0; i < 34; i++) {
 const meshes = new Map<string, THREE.Mesh>();
 const terrainTiles = new Map<string, TerrainTile>();
 const csmMaterials = new WeakSet<THREE.Material>();
-function registerCsmMaterials(root: THREE.Object3D) {
-  const csm = cascadedShadows;
-  if (!csm) return;
-  root.traverse(object => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
-    for (const material of materials) if (!csmMaterials.has(material)) {
-      csm.setupMaterial(material);
-      material.needsUpdate = true;
-      csmMaterials.add(material);
-    }
-  });
-}
 let terrainReady = false;
 
 const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#c7bdad', roughness: 0.96, metalness: 0 });
@@ -1307,10 +1290,7 @@ let dynamicReflectionTarget: THREE.WebGLCubeRenderTarget | undefined;
 let dynamicReflectionCamera: THREE.CubeCamera | undefined;
 let reflectionFrame = 0;
 const lastReflectionPosition = new THREE.Vector3(Number.POSITIVE_INFINITY, 0, 0);
-let cascadedShadows: CSM | undefined;
-let webglComposer: EffectComposer | undefined;
-let heatHazePass: ShaderPass | undefined;
-let chassisVerticalVelocity = 0, bodyPitchVelocity = 0, bodyRollVelocity = 0, csmScanTime = 0;
+let chassisVerticalVelocity = 0, bodyPitchVelocity = 0, bodyRollVelocity = 0;
 type VehicleId = 'offroad-4x4' | 'dune-buggy' | 'pickup-truck' | 'armoured-scrap-truck' | 'military-utility-vehicle';
 type VehicleSpec = { id: VehicleId; label: string; file: string; length: number; acceleration: number; maxSpeed: number; reverseSpeed: number; steering: number; suspensionSpring: number; suspensionDamping: number; suspensionTravel: number };
 const vehicleSpecs: VehicleSpec[] = [
@@ -1322,7 +1302,7 @@ const vehicleSpecs: VehicleSpec[] = [
 ];
 type VehicleModelAsset = { prototype: THREE.Object3D; size: THREE.Vector3; center: THREE.Vector3; minY: number; wheelNames: string[]; steerNames: string[] };
 const vehicleModelAssets = new Map<VehicleId, VehicleModelAsset>();
-let loadedVehicleCount = 0;
+const settledVehicleIds = new Set<VehicleId>();
 let requestedVehicleId: VehicleId = 'offroad-4x4';
 let currentVehicleNode: THREE.Object3D | undefined;
 let activeVehicleSpec = vehicleSpecs[0];
@@ -1609,38 +1589,43 @@ async function run() {
     status.classList.add('error');
   });
   addCityMainRoad();
-  void new RGBELoader().loadAsync('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloppenheim_03_puresky_2k.hdr').then(environment => {
-    environment.mapping = THREE.EquirectangularReflectionMapping;
-    scene.environment = environment;
-    scene.background = environment;
-    scene.environmentIntensity = 0.42;
-    scene.remove(sky);
-    clouds.forEach(cloud => { cloud.visible = false; });
-  }).catch(error => console.warn('CC0 partly cloudy afternoon HDRI unavailable; retaining the local afternoon sky:', error));
-  void gltfLoader.loadAsync('/assets/cattail-shoreline-strip.glb').then(gltf => { cattailStripPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 shoreline plants unavailable:', error));
-  void gltfLoader.loadAsync('/assets/cattail-clump.glb').then(gltf => { cattailClumpPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 cattail clumps unavailable:', error));
-  void gltfLoader.loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); placeSettlementPalms(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
-  void gltfLoader.loadAsync('/assets/date-palm-tree.glb').then(gltf => { datePalmPrototype = gltf.scene; placeSettlementPalms(); }).catch(error => console.warn('CC0 date-palm model unavailable; mapped acacia trees remain:', error));
-  void gltfLoader.loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
-  void gltfLoader.loadAsync('/assets/desert-adobe-house.glb').then(gltf => { adobeHousePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 desert adobe house model unavailable:', error));
-  void gltfLoader.loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
-  void gltfLoader.loadAsync('https://tevy.dev/models/apartment-block/v2/lod2.glb').then(gltf => { apartmentPrototype = gltf.scene; placeCityLandmarks(); }).catch(error => console.warn('CC0 apartment block model unavailable:', error));
-  void gltfLoader.loadAsync('https://tevy.dev/models/castle-keep/v2/lod2.glb').then(gltf => { castleKeepPrototype = gltf.scene; placeCityLandmarks(); }).catch(error => console.warn('CC0 castle keep model unavailable:', error));
-  void gltfLoader.loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
-  void gltfLoader.loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
-  void gltfLoader.loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
-  void gltfLoader.loadAsync('https://tevy.dev/models/guardrail-section/v1/lod2.glb').then(gltf => { guardrailPrototype = gltf.scene; buildGuardrails(); }).catch(error => console.warn('CC0 guardrail GLB unavailable:', error));
-  void gltfLoader.loadAsync('https://tevy.dev/models/granite-boulder/v1/lod2.glb').then(gltf => { graniteBoulderPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 granite boulder GLB unavailable; retaining procedural river rocks:', error));
-  void gltfLoader.loadAsync('https://tevy.dev/models/saguaro-cactus-giant/v1/lod2.glb').then(gltf => { saguaroPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 saguaro GLB unavailable; no cactus fallback is placed:', error));
-  void gltfLoader.loadAsync('https://tevy.dev/models/red-sandstone-arch/v1/lod1.glb').then(gltf => { redSandstoneArchPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 sandstone arch GLB unavailable; no arch fallback is placed:', error));
-  void gltfLoader.loadAsync('https://tevy.dev/models/red-sandstone-mesa/v1/lod1.glb').then(gltf => { redSandstoneMesaPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 sandstone mesa GLB unavailable; no mesa fallback is placed:', error));
-  void gltfLoader.loadAsync('https://tevy.dev/models/horse-chestnut/v1/lod2.glb').then(gltf => { horseChestnutPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 horse chestnut GLB unavailable; existing desert trees remain:', error));
-  void gltfLoader.loadAsync('https://mint.gg/free-3d-models/download/red-desert-mesa.glb').then(gltf => { mintRedMesaPrototype = gltf.scene; mintRedMesaPrototype.traverse(node => { if (node.name.toLowerCase().includes('plant')) node.visible = false; }); placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 Mint Red Desert Mesa unavailable; existing sandstone mesas remain:', error));
-  void gltfLoader.loadAsync('https://mint.gg/free-3d-models/download/cactus-desert-landscape.glb').then(gltf => {
-    cactusDesertPrototype = gltf.scene;
-    cactusDesertPrototype.traverse(node => { const name = node.name.toLowerCase(); if (name.includes('terrain') || name === 'side') node.visible = false; });
-    placeLinkedLandscapeModels();
-  }).catch(error => console.warn('CC0 Mint cactus desert landscape unavailable; existing sparse cactus models remain:', error));
+  let sceneryAssetsStarted = false;
+  const startSceneryAssets = () => {
+    if (sceneryAssetsStarted) return;
+    sceneryAssetsStarted = true;
+    void new RGBELoader().loadAsync('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloppenheim_03_puresky_2k.hdr').then(environment => {
+      environment.mapping = THREE.EquirectangularReflectionMapping;
+      scene.environment = environment;
+      scene.background = environment;
+      scene.environmentIntensity = 0.42;
+      scene.remove(sky);
+      clouds.forEach(cloud => { cloud.visible = false; });
+    }).catch(error => console.warn('CC0 partly cloudy afternoon HDRI unavailable; retaining the local afternoon sky:', error));
+    void gltfLoader.loadAsync('/assets/cattail-shoreline-strip.glb').then(gltf => { cattailStripPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 shoreline plants unavailable:', error));
+    void gltfLoader.loadAsync('/assets/cattail-clump.glb').then(gltf => { cattailClumpPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 cattail clumps unavailable:', error));
+    void gltfLoader.loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); placeSettlementPalms(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
+    void gltfLoader.loadAsync('/assets/date-palm-tree.glb').then(gltf => { datePalmPrototype = gltf.scene; placeSettlementPalms(); }).catch(error => console.warn('CC0 date-palm model unavailable; mapped acacia trees remain:', error));
+    void gltfLoader.loadAsync('/assets/indian-house.glb').then(gltf => { housePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 Indian house model unavailable:', error));
+    void gltfLoader.loadAsync('/assets/desert-adobe-house.glb').then(gltf => { adobeHousePrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 desert adobe house model unavailable:', error));
+    void gltfLoader.loadAsync('/assets/indian-haveli-mansion.glb').then(gltf => { haveliPrototype = gltf.scene; buildCustomSettlement(); }).catch(error => console.warn('CC0 haveli model unavailable:', error));
+    void gltfLoader.loadAsync('https://tevy.dev/models/apartment-block/v2/lod2.glb').then(gltf => { apartmentPrototype = gltf.scene; placeCityLandmarks(); }).catch(error => console.warn('CC0 apartment block model unavailable:', error));
+    void gltfLoader.loadAsync('https://tevy.dev/models/castle-keep/v2/lod2.glb').then(gltf => { castleKeepPrototype = gltf.scene; placeCityLandmarks(); }).catch(error => console.warn('CC0 castle keep model unavailable:', error));
+    void gltfLoader.loadAsync('/assets/maratha-hill-fort.glb').then(gltf => { hillFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 hill fort model unavailable:', error));
+    void gltfLoader.loadAsync('/assets/red-fort.glb').then(gltf => { redFortPrototype = gltf.scene; placeCityForts(); }).catch(error => console.warn('CC0 sandstone fort model unavailable:', error));
+    void gltfLoader.loadAsync('/assets/stone-arch-bridge.glb').then(gltf => { bridgePrototype = gltf.scene; buildCityInfrastructure(); }).catch(error => console.warn('CC0 steel truss bridge unavailable; the raised road deck remains:', error));
+    void gltfLoader.loadAsync('https://tevy.dev/models/guardrail-section/v1/lod2.glb').then(gltf => { guardrailPrototype = gltf.scene; buildGuardrails(); }).catch(error => console.warn('CC0 guardrail GLB unavailable:', error));
+    void gltfLoader.loadAsync('https://tevy.dev/models/granite-boulder/v1/lod2.glb').then(gltf => { graniteBoulderPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 granite boulder GLB unavailable; retaining procedural river rocks:', error));
+    void gltfLoader.loadAsync('https://tevy.dev/models/saguaro-cactus-giant/v1/lod2.glb').then(gltf => { saguaroPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 saguaro GLB unavailable; no cactus fallback is placed:', error));
+    void gltfLoader.loadAsync('https://tevy.dev/models/red-sandstone-arch/v1/lod1.glb').then(gltf => { redSandstoneArchPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 sandstone arch GLB unavailable; no arch fallback is placed:', error));
+    void gltfLoader.loadAsync('https://tevy.dev/models/red-sandstone-mesa/v1/lod1.glb').then(gltf => { redSandstoneMesaPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 sandstone mesa GLB unavailable; no mesa fallback is placed:', error));
+    void gltfLoader.loadAsync('https://tevy.dev/models/horse-chestnut/v1/lod2.glb').then(gltf => { horseChestnutPrototype = gltf.scene; placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 horse chestnut GLB unavailable; existing desert trees remain:', error));
+    void gltfLoader.loadAsync('https://mint.gg/free-3d-models/download/red-desert-mesa.glb').then(gltf => { mintRedMesaPrototype = gltf.scene; mintRedMesaPrototype.traverse(node => { if (node.name.toLowerCase().includes('plant')) node.visible = false; }); placeLinkedLandscapeModels(); }).catch(error => console.warn('CC0 Mint Red Desert Mesa unavailable; existing sandstone mesas remain:', error));
+    void gltfLoader.loadAsync('https://mint.gg/free-3d-models/download/cactus-desert-landscape.glb').then(gltf => {
+      cactusDesertPrototype = gltf.scene;
+      cactusDesertPrototype.traverse(node => { const name = node.name.toLowerCase(); if (name.includes('terrain') || name === 'side') node.visible = false; });
+      placeLinkedLandscapeModels();
+    }).catch(error => console.warn('CC0 Mint cactus desert landscape unavailable; existing sparse cactus models remain:', error));
+  };
   blockoutParts.forEach(part => { part.visible = false; });
   vehicleLoadState.textContent = 'LOADING REAL 4×4';
   vehicleSpecs.forEach(spec => {
@@ -1657,18 +1642,21 @@ async function run() {
         if (/steer[_\s-]*(fl|fr)/i.test(name)) steerNames.push(object.name);
       });
       vehicleModelAssets.set(spec.id, { prototype: gltf.scene, size: bounds.getSize(new THREE.Vector3()), center: bounds.getCenter(new THREE.Vector3()), minY: bounds.min.y, wheelNames, steerNames });
-      loadedVehicleCount++;
+      settledVehicleIds.add(spec.id);
       const option = vehicleSelect.querySelector<HTMLOptionElement>('option[value="' + spec.id + '"]');
       if (option) option.disabled = false;
       console.info('Preloaded playable vehicle:', spec.label, 'with', wheelNames.length, 'wheel pivots');
-      if (requestedVehicleId === spec.id) activateVehicle(spec.id);
-      else if (!currentVehicleNode) vehicleLoadState.textContent = 'PRELOADING ' + loadedVehicleCount + '/' + vehicleSpecs.length;
+      if (requestedVehicleId === spec.id || !currentVehicleNode) activateVehicle(spec.id);
+      if (!currentVehicleNode) vehicleLoadState.textContent = settledVehicleIds.size === vehicleSpecs.length ? 'NO VEHICLE MODEL LOADED' : 'LOADING VEHICLE ' + settledVehicleIds.size + '/' + vehicleSpecs.length;
+      startSceneryAssets();
     }).catch(error => {
       console.error('Playable vehicle model failed to load:', spec.label, error);
       const option = vehicleSelect.querySelector<HTMLOptionElement>('option[value="' + spec.id + '"]');
       if (option) option.disabled = true;
-      if (requestedVehicleId === spec.id) vehicleLoadState.textContent = 'REAL MODEL FAILED · CHECK NETWORK';
-      loadedVehicleCount++;
+      settledVehicleIds.add(spec.id);
+      if (requestedVehicleId === spec.id && !currentVehicleNode) vehicleLoadState.textContent = 'LOADING ANOTHER VEHICLE';
+      if (!currentVehicleNode) vehicleLoadState.textContent = settledVehicleIds.size === vehicleSpecs.length ? 'NO VEHICLE MODEL LOADED' : 'LOADING VEHICLE ' + settledVehicleIds.size + '/' + vehicleSpecs.length;
+      startSceneryAssets();
     });
   });
   let adaptivePixelRatio = Math.min(devicePixelRatio, 1.0);
@@ -1694,21 +1682,6 @@ async function run() {
       mode.textContent = 'WEBGPU · EFFECTS OFF';
     }
   }
-  if (renderer instanceof THREE.WebGLRenderer) {
-    cascadedShadows = new CSM({ camera, parent: scene, cascades: 3, maxFar: 1900, shadowMapSize: 768, lightDirection: sunVector.clone().negate(), lightIntensity: .45, shadowBias: -.00015 });
-    cascadedShadows.fade = true;
-    registerCsmMaterials(scene);
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const heatShader = {
-      uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader: 'uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv; void main(){float ground=1.0-smoothstep(.18,.72,vUv.y);float shimmer=sin(vUv.y*115.0+time*4.2)*.0018*ground;vec2 uv=vUv+vec2(shimmer,cos(vUv.y*76.0-time*3.1)*.0011*ground);gl_FragColor=texture2D(tDiffuse,uv);}'
-    };
-    heatHazePass = new ShaderPass(heatShader);
-    composer.addPass(heatHazePass);
-    webglComposer = composer;
-  }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
@@ -1717,12 +1690,6 @@ async function run() {
   function frame() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.04);
-    if (heatHazePass) heatHazePass.uniforms.time.value = clock.elapsedTime;
-    if (cascadedShadows) {
-      csmScanTime += dt;
-      if (csmScanTime > 1.2) { csmScanTime = 0; registerCsmMaterials(scene); }
-      cascadedShadows.update();
-    }
     frameTimeAverage += (dt - frameTimeAverage) * 0.06;
     resolutionCheckTime += dt;
     if (resolutionCheckTime >= 1.25) {
@@ -1732,7 +1699,6 @@ async function run() {
         adaptivePixelRatio = targetPixelRatio;
         renderer.setPixelRatio(adaptivePixelRatio);
         renderer.setSize(innerWidth, innerHeight, false);
-        webglComposer?.setPixelRatio(adaptivePixelRatio); webglComposer?.setSize(innerWidth, innerHeight);
       }
     }
     const requestedThrottle = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -1929,8 +1895,7 @@ async function run() {
         mode.textContent = renderer instanceof WebGPURenderer ? 'WEBGPU · EFFECTS OFF' : 'WEBGL2 FALLBACK';
         renderer.render(scene, camera);
       }
-    } else if (webglComposer) webglComposer.render(dt);
-    else renderer.render(scene, camera);
+    } else renderer.render(scene, camera);
     if (dynamicReflectionCamera && renderer instanceof THREE.WebGLRenderer && Math.abs(velocity) > 5) {
       reflectionFrame++;
       if (reflectionFrame % 30 === 0 && jeep.position.distanceTo(lastReflectionPosition) > 3) {
@@ -1945,7 +1910,7 @@ async function run() {
   camera.position.set(0, 4, 8);
   camera.lookAt(0, 1, -5);
   frame();
-  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); webglComposer?.setSize(innerWidth, innerHeight); cascadedShadows?.updateFrustums(); });
+  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
   setInterval(() => worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z }), 350);
   setInterval(() => { drawLocalMap(minimap, 1800); if (!mapOverlay.hidden) drawLocalMap(largeMap, mapRange); }, 250);
 }
