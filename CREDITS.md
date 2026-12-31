@@ -23,6 +23,8 @@
 - [Giant Saguaro Cactus](https://tevy.dev/models/saguaro-cactus-giant) by tevy — LOD2 cactus model placed sparsely on the open river bank; CC0 1.0.
 - [Red Sandstone Arch](https://tevy.dev/models/red-sandstone-arch) by tevy — LOD1 desert rock formation used on the mountain bank; CC0 1.0.
 - [Red Sandstone Mesa](https://tevy.dev/models/red-sandstone-mesa) by tevy — LOD1 mesa used on the mountain bank; CC0 1.0.
+- [Red Desert Mesa](https://mint.gg/free-3d-models/red-desert-mesa) by Mint — 21,872-triangle textured CC0 1.0 GLB, repeated as desert mesa formations away from the driving line.
+- [Cactus Desert Landscape](https://mint.gg/free-3d-models/cactus-desert-landscape) by Mint — CC0 1.0 textured GLB, used as scattered cactus, scrub and rock clusters with its diorama floor hidden.
 - [Horse Chestnut](https://tevy.dev/models/horse-chestnut) by tevy — LOD2 roadside tree model; CC0 1.0.
 - [Cattail Shoreline Strip](https://tevy.dev/models/cattail-shoreline-strip) by tevy — CC0 1.0, scaled along riverbank corners.
 - [Cattail Clump](https://tevy.dev/models/cattail-clump) by tevy — CC0 1.0, placed as small riverbank clusters.
