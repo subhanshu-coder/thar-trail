@@ -1477,8 +1477,8 @@ const dustFade = dustCtx.createRadialGradient(32, 32, 2, 32, 32, 31);
 dustFade.addColorStop(0, 'rgba(255,255,255,.85)'); dustFade.addColorStop(.35, 'rgba(255,255,255,.42)'); dustFade.addColorStop(1, 'rgba(255,255,255,0)');
 dustCtx.fillStyle = dustFade; dustCtx.fillRect(0, 0, 64, 64);
 const dustTexture = new THREE.CanvasTexture(dustCanvas);
-const dustMaterial = new THREE.PointsMaterial({ map: dustTexture, transparent: true, opacity: .58, depthWrite: false, size: 2.1, sizeAttenuation: true, vertexColors: true });
-const dustCount = 220;
+const dustMaterial = new THREE.PointsMaterial({ map: dustTexture, transparent: true, opacity: .68, depthWrite: false, size: 3.25, sizeAttenuation: true, vertexColors: true });
+const dustCount = 360;
 const dustPositions = new Float32Array(dustCount * 3);
 const dustColors = new Float32Array(dustCount * 3);
 const dustAge = new Float32Array(dustCount).fill(-1);
@@ -1488,6 +1488,19 @@ const dustGeometry = new THREE.BufferGeometry();
 dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3).setUsage(THREE.DynamicDrawUsage));
 dustGeometry.setAttribute('color', new THREE.BufferAttribute(dustColors, 3).setUsage(THREE.DynamicDrawUsage));
 const dust = new THREE.Points(dustGeometry, dustMaterial); dust.frustumCulled = false; scene.add(dust);
+const splashCount = 160;
+const splashPositions = new Float32Array(splashCount * 3);
+const splashColors = new Float32Array(splashCount * 3);
+const splashAge = new Float32Array(splashCount).fill(-1);
+const splashVelocity: THREE.Vector3[] = Array.from({ length: splashCount }, () => new THREE.Vector3());
+for (let i = 0; i < splashCount; i++) { splashPositions[i * 3 + 1] = -10000; splashColors.set([.62, .82, .9], i * 3); }
+const splashGeometry = new THREE.BufferGeometry();
+splashGeometry.setAttribute('position', new THREE.BufferAttribute(splashPositions, 3).setUsage(THREE.DynamicDrawUsage));
+splashGeometry.setAttribute('color', new THREE.BufferAttribute(splashColors, 3).setUsage(THREE.DynamicDrawUsage));
+const splashMaterial = new THREE.PointsMaterial({ map: dustTexture, transparent: true, opacity: .88, depthWrite: false, size: 1.05, sizeAttenuation: true, vertexColors: true });
+const splashes = new THREE.Points(splashGeometry, splashMaterial); splashes.frustumCulled = false; scene.add(splashes);
+let nextSplashParticle = 0;
+const riverRippleEvents: { x: number; z: number; born: number; strength: number }[] = [];
 let nextDustParticle = 0;
 let yaw = 0, velocity = 0, steering = 0, spawnX = 0, spawnZ = 650, impactKick = 0, impactCooldown = 0, cameraStyle: 'chase' | 'hood' | 'side' | 'overhead' = 'chase';
 const keys = new Set<string>();
@@ -1632,8 +1645,10 @@ async function run() {
       placeLinkedLandscapeModels();
     }).catch(error => console.warn('CC0 Mint cactus desert landscape unavailable; existing sparse cactus models remain:', error));
   };
-  blockoutParts.forEach(part => { part.visible = false; });
-  vehicleLoadState.textContent = 'LOADING REAL 4×4';
+  // Keep a drivable vehicle on screen while the GLB models stream in.
+  // activateVehicle() replaces this visible fallback with the downloaded 3D asset.
+  activateFallbackVehicle(activeVehicleSpec);
+  vehicleLoadState.textContent = 'LOADING REAL 4×4 · VEHICLE READY';
   vehicleSpecs.forEach(spec => {
     void gltfLoader.loadAsync('/assets/' + spec.file).then(gltf => {
       const bounds = new THREE.Box3().setFromObject(gltf.scene);
@@ -1656,12 +1671,19 @@ async function run() {
       if (!currentVehicleNode) vehicleLoadState.textContent = settledVehicleIds.size === vehicleSpecs.length ? 'NO VEHICLE MODEL LOADED' : 'LOADING VEHICLE ' + settledVehicleIds.size + '/' + vehicleSpecs.length;
       startSceneryAssets();
     }).catch(error => {
+      const message = error instanceof Error ? error.message : String(error);
       console.error('Playable vehicle model failed to load:', spec.label, error);
       const option = vehicleSelect.querySelector<HTMLOptionElement>('option[value="' + spec.id + '"]');
       if (option) option.disabled = true;
       settledVehicleIds.add(spec.id);
-      if (requestedVehicleId === spec.id && !currentVehicleNode) vehicleLoadState.textContent = 'LOADING ANOTHER VEHICLE';
-      if (!currentVehicleNode) vehicleLoadState.textContent = settledVehicleIds.size === vehicleSpecs.length ? 'NO VEHICLE MODEL LOADED' : 'LOADING VEHICLE ' + settledVehicleIds.size + '/' + vehicleSpecs.length;
+      if (!currentVehicleNode && !fallbackVariantNode) activateFallbackVehicle(spec);
+      if (!currentVehicleNode) {
+        const failed = settledVehicleIds.size === vehicleSpecs.length;
+        vehicleLoadState.textContent = failed
+          ? '3D MODEL UNAVAILABLE · PLAYABLE VEHICLE READY'
+          : 'LOADING VEHICLE ' + settledVehicleIds.size + '/' + vehicleSpecs.length;
+        if (failed) console.error('All vehicle GLBs failed; keeping the visible drivable fallback. First error:', message);
+      }
       startSceneryAssets();
     });
   });
@@ -1811,7 +1833,14 @@ async function run() {
         const base = riverSurfaceGeometry.userData.rippleBasePositions as Float32Array | undefined;
         if (base) for (let i = 0; i < position.count; i++) {
           const x = position.getX(i), z = position.getZ(i), phase = x * .013 + z * .019 - clock.elapsedTime * 3.0;
-          position.setY(i, base[i * 3 + 1] + Math.sin(phase) * .075 + Math.sin(phase * 1.73 + z * .007) * .032);
+          let wheelRipple = 0;
+          for (let eventIndex = riverRippleEvents.length - 1; eventIndex >= Math.max(0, riverRippleEvents.length - 8); eventIndex--) {
+            const event = riverRippleEvents[eventIndex], age = clock.elapsedTime - event.born;
+            if (age < 0 || age > 2.1) continue;
+            const distance = Math.hypot(x - event.x, z - event.z);
+            if (distance < 20) wheelRipple += Math.sin(distance * 1.55 - age * 9.2) * Math.exp(-distance * .075) * (1 - age / 2.1) * event.strength * .19;
+          }
+          position.setY(i, base[i * 3 + 1] + Math.sin(phase) * .075 + Math.sin(phase * 1.73 + z * .007) * .032 + wheelRipple);
         }
         position.needsUpdate = true; riverSurfaceGeometry.computeVertexNormals();
       }
@@ -1838,16 +1867,44 @@ async function run() {
       });
 
     }
-    if (Math.abs(velocity) > 3 && Math.abs(throttle) > 0) {
-      for (let n = 0; n < 2; n++) {
-        const rear = wheels[(n % 2) + 2], p = wheelWorldPosition(rear);
+    if (Math.abs(velocity) > 2 && Math.abs(throttle) > 0) {
+      for (let n = 0; n < 6; n++) {
+        const rear = wheels[2 + (n % 2)], p = wheelWorldPosition(rear);
         if (!softGroundAt(p.x, p.z)) continue;
         const i = nextDustParticle++ % dustCount;
-        dustAge[i] = 0.02 + Math.random() * 0.12;
+        dustAge[i] = 0.02 + Math.random() * 0.2;
         dustPositions[i * 3] = p.x; dustPositions[i * 3 + 1] = (terrainHeight(p.x, p.z) ?? jeep.position.y) + 0.18; dustPositions[i * 3 + 2] = p.z;
-        dustVelocity[i].set(-Math.sin(yaw) * -velocity * 0.12 + (Math.random() - 0.5) * 2.2, 0.55 + Math.random() * 1.1, -Math.cos(yaw) * -velocity * 0.12 + (Math.random() - 0.5) * 2.2);
+        dustVelocity[i].set(-Math.sin(yaw) * -velocity * 0.12 + (Math.random() - 0.5) * 2.2, 0.7 + Math.random() * 1.45, -Math.cos(yaw) * -velocity * 0.12 + (Math.random() - 0.5) * 2.2);
       }
     }
+    if (Math.abs(velocity) > 1.6) {
+      for (const wheel of wheels) {
+        const p = wheelWorldPosition(wheel);
+        if (Math.abs(p.z - riverCenterAt(p.x)) > riverHalfWidthAt(p.x) - 1) continue;
+        if (riverRippleEvents.length > 30) riverRippleEvents.shift();
+        riverRippleEvents.push({ x: p.x, z: p.z, born: clock.elapsedTime, strength: THREE.MathUtils.clamp(Math.abs(velocity) / 14, .25, 1) });
+        for (let burst = 0; burst < 2; burst++) {
+          const i = nextSplashParticle++ % splashCount, surfaceY = riverSurfaceYAt(p.x, p.z);
+          splashAge[i] = 0;
+          splashPositions[i * 3] = p.x + (Math.random() - .5) * .24;
+          splashPositions[i * 3 + 1] = surfaceY + .08;
+          splashPositions[i * 3 + 2] = p.z + (Math.random() - .5) * .24;
+          splashVelocity[i].set(-Math.sin(yaw) * -velocity * .12 + (Math.random() - .5) * 1.3, .7 + Math.random() * 1.25, -Math.cos(yaw) * -velocity * .12 + (Math.random() - .5) * 1.3);
+        }
+      }
+    }
+    while (riverRippleEvents.length && clock.elapsedTime - riverRippleEvents[0].born > 2.2) riverRippleEvents.shift();
+    for (let i = 0; i < splashCount; i++) {
+      if (splashAge[i] < 0) continue;
+      splashAge[i] += dt;
+      if (splashAge[i] > .72) { splashAge[i] = -1; splashPositions[i * 3 + 1] = -10000; continue; }
+      const fade = 1 - splashAge[i] / .72, v = splashVelocity[i];
+      splashPositions[i * 3] += v.x * dt; splashPositions[i * 3 + 1] += v.y * dt; splashPositions[i * 3 + 2] += v.z * dt;
+      v.y -= 4.8 * dt;
+      splashColors[i * 3] = .62 * fade; splashColors[i * 3 + 1] = .84 * fade; splashColors[i * 3 + 2] = .92 * fade;
+    }
+    (splashGeometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    (splashGeometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
     for (let i = 0; i < dustCount; i++) {
       if (dustAge[i] < 0) continue;
       dustAge[i] += dt;
@@ -1855,7 +1912,8 @@ async function run() {
       const fade = 1 - dustAge[i] / 1.6, v = dustVelocity[i];
       dustPositions[i * 3] += v.x * dt; dustPositions[i * 3 + 1] += v.y * dt; dustPositions[i * 3 + 2] += v.z * dt;
       v.y -= 0.22 * dt;
-      dustColors[i * 3] = 0.72 * fade; dustColors[i * 3 + 1] = 0.52 * fade; dustColors[i * 3 + 2] = 0.31 * fade;
+      const sunlit = .78 + Math.max(0, sunVector.y) * .22;
+      dustColors[i * 3] = 0.83 * fade * sunlit; dustColors[i * 3 + 1] = 0.63 * fade * sunlit; dustColors[i * 3 + 2] = 0.42 * fade * sunlit;
     }
     (dustGeometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     (dustGeometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
