@@ -1400,7 +1400,8 @@ function activateVehicle(id: VehicleId) {
   }
   const { prototype, size, center, minY } = asset;
   const model = prototype.clone(true);
-  upgradeVehiclePaint(model);
+  try { upgradeVehiclePaint(model); }
+  catch (error) { console.warn('Vehicle paint enhancement skipped; keeping the downloaded GLB material.', error); }
   const horizontalLength = Math.max(size.x, size.z);
   const scale = spec.length / Math.max(.1, horizontalLength);
   model.scale.setScalar(scale);
@@ -1466,11 +1467,54 @@ function activateVehicle(id: VehicleId) {
   velocity = 0; steering = 0;
   return true;
 }
-vehicleSelect.addEventListener('change', () => activateVehicle(vehicleSelect.value as VehicleId));
+function activateDownloadedVehicleVisual(id: VehicleId) {
+  const spec = vehicleSpecs.find(item => item.id === id);
+  const asset = vehicleModelAssets.get(id);
+  if (!spec || !asset) return false;
+  try {
+    if (currentVehicleNode) body.remove(currentVehicleNode);
+    if (fallbackVariantNode) { body.remove(fallbackVariantNode); fallbackVariantNode = undefined; }
+    blockoutParts.forEach(part => { part.visible = false; });
+    animatedModelWheels.length = 0; animatedModelSteering.length = 0;
+    const model = asset.prototype.clone(true);
+    const horizontalLength = Math.max(asset.size.x, asset.size.z);
+    const scale = spec.length / Math.max(.1, horizontalLength);
+    model.scale.setScalar(scale);
+    model.position.set(-asset.center.x * scale, -asset.minY * scale, -asset.center.z * scale);
+    model.rotation.y = Math.PI;
+    model.traverse(object => {
+      object.layers.set(0);
+      if (object instanceof THREE.Mesh) { object.visible = true; object.castShadow = true; object.receiveShadow = true; }
+    });
+    body.add(model); body.updateMatrixWorld(true);
+    currentVehicleNode = model; activeVehicleSpec = spec; requestedVehicleId = id;
+    vehicleHalfWidth = Math.max(.9, asset.size.x * scale * .5);
+    vehicleHalfLength = Math.max(1.6, asset.size.z * scale * .5);
+    vehicleWheelRadius = .48;
+    vehicleSelect.value = id;
+    vehicleLoadState.textContent = 'DOWNLOADED 3D MODEL · ' + spec.label;
+    velocity = 0; steering = 0; chassisVerticalVelocity = 0; bodyPitchVelocity = 0; bodyRollVelocity = 0;
+    return true;
+  } catch (error) {
+    console.error('Could not display downloaded vehicle model:', spec.label, error);
+    vehicleLoadState.textContent = 'MODEL DISPLAY ERROR · ' + (error instanceof Error ? error.message : String(error)).slice(0, 24);
+    return false;
+  }
+}
+function selectVehicleSafely(id: VehicleId) {
+  requestedVehicleId = id;
+  try {
+    if (!activateVehicle(id)) activateDownloadedVehicleVisual(id);
+  } catch (error) {
+    console.error('Vehicle rig setup failed; showing the downloaded model without rig animation:', id, error);
+    activateDownloadedVehicleVisual(id);
+  }
+}
+vehicleSelect.addEventListener('change', () => selectVehicleSafely(vehicleSelect.value as VehicleId));
 document.addEventListener('keydown', event => {
   if (event.code === 'KeyV' && !event.repeat) {
     const index = vehicleSpecs.findIndex(spec => spec.id === requestedVehicleId);
-    activateVehicle(vehicleSpecs[(index + 1 + vehicleSpecs.length) % vehicleSpecs.length].id);
+    selectVehicleSafely(vehicleSpecs[(index + 1 + vehicleSpecs.length) % vehicleSpecs.length].id);
   }
 });
 
@@ -1669,8 +1713,14 @@ async function run() {
       const option = vehicleSelect.querySelector<HTMLOptionElement>('option[value="' + spec.id + '"]');
       if (option) option.disabled = false;
       console.info('Preloaded playable vehicle:', spec.label, 'with', wheelNames.length, 'wheel pivots');
-      if (requestedVehicleId === spec.id || !currentVehicleNode) activateVehicle(spec.id);
-      if (!currentVehicleNode) vehicleLoadState.textContent = settledVehicleIds.size === vehicleSpecs.length ? 'NO VEHICLE MODEL LOADED' : 'LOADING VEHICLE ' + settledVehicleIds.size + '/' + vehicleSpecs.length;
+      if (requestedVehicleId === spec.id || !currentVehicleNode) {
+        try { activateVehicle(spec.id); }
+        catch (error) {
+          console.error('Wheel-rig setup failed; displaying downloaded GLB without rig enhancement:', spec.label, error);
+          activateDownloadedVehicleVisual(spec.id);
+        }
+      }
+      if (!currentVehicleNode) vehicleLoadState.textContent = settledVehicleIds.size === vehicleSpecs.length ? 'NO VEHICLE MODEL LOADED' : 'LOADING DOWNLOADED MODEL ' + settledVehicleIds.size + '/' + vehicleSpecs.length;
       startSceneryAssets();
     }).catch(error => {
       const message = error instanceof Error ? error.message : String(error);
