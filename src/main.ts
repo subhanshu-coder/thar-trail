@@ -151,7 +151,6 @@ const sandAlbedo = proceduralTexture('albedo');
 const sandNormal = proceduralTexture('normal');
 const sandRoughness = proceduralTexture('roughness');
 const sandAO = proceduralTexture('ao');
-const sandAO = proceduralTexture('ao');
 const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#d9c2a8', vertexColors: true, map: sandAlbedo, normalMap: sandNormal, roughnessMap: sandRoughness, aoMap: sandAO, aoMapIntensity: 1.05, roughness: 0.94, metalness: 0 });
 const realSandMaps = new THREE.TextureLoader();
 function applySandMap(file: string, assign: (texture: THREE.Texture) => void, color = false) {
@@ -191,7 +190,7 @@ const placedTreeKeys = new Set<string>();
 let treePrototype: THREE.Object3D | undefined, datePalmPrototype: THREE.Object3D | undefined, housePrototype: THREE.Object3D | undefined, adobeHousePrototype: THREE.Object3D | undefined, haveliPrototype: THREE.Object3D | undefined, apartmentPrototype: THREE.Object3D | undefined, castleKeepPrototype: THREE.Object3D | undefined, bridgePrototype: THREE.Object3D | undefined, hillFortPrototype: THREE.Object3D | undefined, redFortPrototype: THREE.Object3D | undefined;
 let expressRoadPrototype: THREE.Object3D | undefined, guardrailPrototype: THREE.Object3D | undefined, graniteBoulderPrototype: THREE.Object3D | undefined, saguaroPrototype: THREE.Object3D | undefined, redSandstoneArchPrototype: THREE.Object3D | undefined, redSandstoneMesaPrototype: THREE.Object3D | undefined, horseChestnutPrototype: THREE.Object3D | undefined;
 type RepeatedModelBatch = { mesh: THREE.InstancedMesh; sourceMatrix: THREE.Matrix4; count: number };
-let cityRoadFallback: THREE.Mesh | undefined, bridgeSupportsBuilt = false, roadFurnitureBuilt = false;
+let cityRoadFallback: THREE.Mesh | undefined, bridgeSupportsBuilt = false, roadFurnitureBuilt = false, guardrailBuildCenter = Number.NaN;
 let highwayGroup: THREE.Group | undefined, hillLoopGroup: THREE.Group | undefined, cityStreetGroup: THREE.Group | undefined, highwayBuildCenter = Number.NaN;
 const placedCityLandmarks = new Set<string>();
 const roadSectionKeys = new Set<number>(), guardrailSectionKeys = new Set<string>();
@@ -885,6 +884,7 @@ function buildExpressRoadSections() {
   addRoadRibbon(group, samples, 7.6, .15, makeRoadSurfaceMaterial());
   addRoadMarkings(group, samples, 3.8);
   scene.add(group); highwayGroup = group; highwayBuildCenter = center;
+  buildGuardrails();
 }
 function buildHillLoopRoad() {
   if (!cityInfrastructureBuilt || hillLoopGroup) return;
@@ -910,9 +910,11 @@ function buildHillLoopRoad() {
 }
 function buildGuardrails() {
   if (!cityInfrastructureBuilt || !guardrailPrototype) return;
+  const center = Math.round(jeep.position.z / 300) * 300;
+  if (Number.isFinite(guardrailBuildCenter) && Math.abs(center - guardrailBuildCenter) < 600) return;
   createRepeatedBatches(guardrailPrototype, 22000, false, guardrailBatches);
   const transform = new THREE.Object3D();
-  const start = -48, end = 48;
+  const start = center - 1800, end = center + 1800;
   for (let z = start; z <= end; z += 4) for (const side of [-1, 1]) {
     const key = Math.round(z / 4) + ':' + side; if (guardrailSectionKeys.has(key)) continue;
     const x = side * 6.8, roadY = bridgeSurfaceHeight(0, z) ?? terrainHeight(0, z), ground = terrainHeight(x, z);
@@ -920,8 +922,11 @@ function buildGuardrails() {
     const y = Math.max(roadY - .03, ground), orientation = side > 0 ? -Math.PI / 2 : Math.PI / 2;
     transform.position.set(x, y, side > 0 ? z - 2 : z + 2);
     transform.rotation.set(0, orientation, 0); transform.scale.set(1, 1, 1); transform.updateMatrix();
-    appendRepeatedModel(guardrailBatches, transform.matrix); guardrailSectionKeys.add(key);
+    appendRepeatedModel(guardrailBatches, transform.matrix);
+    addHouseCollision(x, z, .38, 2.2, 0);
+    guardrailSectionKeys.add(key);
   }
+  guardrailBuildCenter = center;
 }
 function buildHighwayFurniture() {
   if (!cityInfrastructureBuilt || roadFurnitureBuilt) return;
