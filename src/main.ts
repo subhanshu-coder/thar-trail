@@ -1329,6 +1329,7 @@ for (const z of [-1.16, 1.16]) for (const x of [-.84, .84]) {
   wheels.push({ pivot, spin, tire, front: z < 0, x, z, baseY: 0.54, travel: 0, travelVelocity: 0 });
 }
 const blockoutParts = [...body.children];
+blockoutParts.forEach(part => part.traverse(object => object.layers.set(1)));
 let fallbackVariantNode: THREE.Group | undefined;
 
 function activateFallbackVehicle(spec: VehicleSpec) {
@@ -1372,6 +1373,8 @@ function activateFallbackVehicle(spec: VehicleSpec) {
     addBox('trail 4x4 roof panel', [1.84, .1, 1.66], [0, 2.3, .15], trim);
   }
   body.add(variant);
+  variant.traverse(object => object.layers.set(1));
+  blockoutParts.forEach(part => part.traverse(object => object.layers.set(1)));
   fallbackVariantNode = variant;
   activeVehicleSpec = spec;
   requestedVehicleId = spec.id;
@@ -1405,6 +1408,7 @@ function activateVehicle(id: VehicleId) {
   model.position.set(-center.x * scale, -minY * scale, -center.z * scale);
   model.rotation.y = Math.PI;
   model.updateMatrixWorld(true);
+  model.traverse(object => object.layers.set(1));
   if (currentVehicleNode) body.remove(currentVehicleNode);
   blockoutParts.forEach(part => { part.visible = false; });
   body.add(model);
@@ -1689,6 +1693,18 @@ async function run() {
   });
   let adaptivePixelRatio = Math.min(devicePixelRatio, 1.0);
   let frameTimeAverage = 1 / 60, resolutionCheckTime = 0;
+  const worldBlurTarget = renderer instanceof THREE.WebGLRenderer
+    ? new THREE.WebGLRenderTarget(Math.max(1, Math.floor(innerWidth * adaptivePixelRatio * .68)), Math.max(1, Math.floor(innerHeight * adaptivePixelRatio * .68)), { depthBuffer: true, stencilBuffer: false })
+    : undefined;
+  const worldBlurScene = new THREE.Scene();
+  const worldBlurCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const worldBlurMaterial = new THREE.ShaderMaterial({
+    uniforms: { tDiffuse: { value: worldBlurTarget?.texture ?? null }, uDirection: { value: new THREE.Vector2(0, 1) }, uStrength: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform vec2 uDirection; uniform float uStrength; varying vec2 vUv; void main(){ vec4 color = texture2D(tDiffuse, vUv) * 0.20; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -1.0) * 0.16; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 1.0) * 0.16; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -2.0) * 0.12; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 2.0) * 0.12; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -3.0) * 0.08; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 3.0) * 0.08; color += texture2D(tDiffuse, vUv + uDirection * uStrength * -4.0) * 0.04; color += texture2D(tDiffuse, vUv + uDirection * uStrength * 4.0) * 0.04; gl_FragColor = color; #include <tonemapping_fragment> #include <colorspace_fragment> }',
+    depthTest: false, depthWrite: false
+  });
+  if (worldBlurTarget) worldBlurScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), worldBlurMaterial));
   renderer.setPixelRatio(adaptivePixelRatio);
   renderer.setSize(innerWidth, innerHeight);
   if (renderer instanceof WebGPURenderer) {
@@ -1959,6 +1975,21 @@ async function run() {
         mode.textContent = renderer instanceof WebGPURenderer ? 'WEBGPU · EFFECTS OFF' : 'WEBGL2 FALLBACK';
         renderer.render(scene, camera);
       }
+    } else if (worldBlurTarget && renderer instanceof THREE.WebGLRenderer && Math.abs(velocity) > 9) {
+      const forwardOnScreen = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const screenOrigin = jeep.position.clone().project(camera);
+      const screenAhead = jeep.position.clone().add(forwardOnScreen).project(camera);
+      const dx = screenAhead.x - screenOrigin.x, dy = screenAhead.y - screenOrigin.y, length = Math.max(.001, Math.hypot(dx, dy));
+      worldBlurMaterial.uniforms.uDirection.value.set(dx / length, dy / length);
+      worldBlurMaterial.uniforms.uStrength.value = THREE.MathUtils.clamp((Math.abs(velocity) - 7) / 38, 0, .012);
+      worldBlurMaterial.uniforms.tDiffuse.value = worldBlurTarget.texture;
+      const oldBackground = scene.background;
+      camera.layers.set(0);
+      renderer.setRenderTarget(worldBlurTarget); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null);
+      scene.background = null;
+      renderer.autoClear = false; renderer.clear(true, true, true); renderer.render(worldBlurScene, worldBlurCamera);
+      renderer.clearDepth(); camera.layers.set(1); renderer.render(scene, camera);
+      camera.layers.set(0); renderer.autoClear = true; scene.background = oldBackground;
     } else renderer.render(scene, camera);
     if (dynamicReflectionCamera && renderer instanceof THREE.WebGLRenderer && Math.abs(velocity) > 5) {
       reflectionFrame++;
@@ -1974,7 +2005,10 @@ async function run() {
   camera.position.set(0, 4, 8);
   camera.lookAt(0, 1, -5);
   frame();
-  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+    worldBlurTarget?.setSize(Math.max(1, Math.floor(innerWidth * renderer.getPixelRatio() * .68)), Math.max(1, Math.floor(innerHeight * renderer.getPixelRatio() * .68)));
+  });
   setInterval(() => worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z }), 350);
   setInterval(() => { drawLocalMap(minimap, 1800); if (!mapOverlay.hidden) drawLocalMap(largeMap, mapRange); }, 250);
 }
