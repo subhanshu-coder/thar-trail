@@ -1355,32 +1355,21 @@ function activateVehicle(id: VehicleId) {
   for (const code of order) {
     const candidates = wheelCandidates.get(code) || [];
     if (!candidates.length) continue;
-    const isDescendantOfOtherCandidate = (candidate: THREE.Object3D) => {
-      let parent = candidate.parent;
-      while (parent && parent !== model) {
-        if (candidates.includes(parent)) return true;
-        parent = parent.parent;
-      }
-      return false;
-    };
-    const wheelRoots = candidates.filter(candidate => candidate !== model && !isDescendantOfOtherCandidate(candidate));
-    const roots = wheelRoots.length ? wheelRoots : [candidates[0]];
-    const bounds = new THREE.Box3();
-    roots.forEach(root => bounds.union(new THREE.Box3().setFromObject(root)));
-    const centerWorld = bounds.getCenter(new THREE.Vector3());
-    const wheelSize = bounds.getSize(new THREE.Vector3());
-    const centerLocal = model.worldToLocal(centerWorld.clone());
-    const pivot = new THREE.Group();
-    pivot.name = 'animated wheel assembly ' + code;
-    model.add(pivot);
-    pivot.position.copy(centerLocal);
-    model.updateMatrixWorld(true);
-    for (const root of roots) pivot.attach(root);
-    model.updateMatrixWorld(true);
-    const point = pivot.getWorldPosition(new THREE.Vector3()); body.worldToLocal(point);
-    pivotPositions.set(code, point.clone());
+    const exactPivot = candidates.find(candidate =>
+      new RegExp('^wheel[_\\s-]*' + code + '(?:[_\\s-]*(?:pivot|assembly|joint))?$', 'i').test(candidate.name)
+    );
+    const bounded = candidates.map(candidate => {
+      const bounds = new THREE.Box3().setFromObject(candidate), size = bounds.getSize(new THREE.Vector3());
+      return { candidate, bounds, size, volume: size.x * size.y * size.z, maxSize: Math.max(size.x, size.y, size.z) };
+    }).filter(item => item.candidate !== model && item.maxSize < 1.65);
+    const object = exactPivot ?? bounded.sort((a, b) => b.volume - a.volume)[0]?.candidate ?? candidates.find(candidate => candidate !== model) ?? candidates[0];
+    // Keep the vehicle GLB hierarchy intact. Animate its original named wheel pivot in place.
+    const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
+    const point = object.getWorldPosition(new THREE.Vector3()); body.worldToLocal(point);
+    const index = point.z < 0 ? (point.x < 0 ? 0 : 1) : (point.x < 0 ? 2 : 3);
+    pivotPositions.set(order[index], point.clone());
     const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
-    animatedModelWheels.push({ object: pivot, baseRotation: pivot.rotation.x, baseY: pivot.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, pivot.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
+    animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
   }
   order.forEach((key, index) => {
     const point = pivotPositions.get(key);
