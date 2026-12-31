@@ -1138,7 +1138,13 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
   terrainTiles.set(data.key, { ...data, samples: heights });
   placeRiverCattails();
   placeRiverEdgeDetails();
-  if (terrainHeight(jeep.position.x, jeep.position.z) !== undefined) { terrainReady = true; status.textContent = 'MOUNTAIN CITY READY · DRIVE'; customWorldReady = true; }
+  const spawnGround = terrainHeight(spawnX, spawnZ);
+  if (!terrainReady && spawnGround !== undefined) {
+    jeep.position.set(spawnX, spawnGround, spawnZ);
+    yaw = 0; velocity = 0; steering = 0;
+    wheels.forEach(wheel => { wheel.travel = 0; wheel.travelVelocity = 0; wheel.pivot.position.y = wheel.baseY; });
+    terrainReady = true; status.textContent = 'MOUNTAIN CITY READY · DRIVE'; customWorldReady = true;
+  }
   updateRoadElevations(); placeMappedTrees(); buildCityInfrastructure(); placeLinkedLandscapeModels(); buildCustomSettlement(); placeCityLandmarks();
   const subdivisions = 1;
   const cols = (data.cols - 1) * subdivisions + 1;
