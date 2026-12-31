@@ -1365,7 +1365,7 @@ function vehicleWheelCode(name: string): 'fl' | 'fr' | 'rl' | 'rr' | undefined {
   if (front && right) return 'fr';
   if (rear && left) return 'rl';
   if (rear && right) return 'rr';
-  const short = compact.match(/(?:wheel|tyre|tire)\\d*(fl|fr|rl|rr|lf|rf|lr)\\d*/);
+  const short = compact.match(/(?:wheel|tyre|tire)\d*(fl|fr|rl|rr|lf|rf|lr)\d*/);
   if (!short) return undefined;
   return ({ fl: 'fl', fr: 'fr', rl: 'rl', rr: 'rr', lf: 'fl', rf: 'fr', lr: 'rl' } as const)[short[1] as 'fl' | 'fr' | 'rl' | 'rr' | 'lf' | 'rf' | 'lr'];
 }
