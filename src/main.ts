@@ -4,6 +4,10 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { CSM } from 'three/addons/csm/CSM.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { PostProcessing } from 'three/webgpu';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
@@ -112,6 +116,19 @@ for (let i = 0; i < 34; i++) {
 
 const meshes = new Map<string, THREE.Mesh>();
 const terrainTiles = new Map<string, TerrainTile>();
+const csmMaterials = new WeakSet<THREE.Material>();
+function registerCsmMaterials(root: THREE.Object3D) {
+  if (!cascadedShadows) return;
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) if (!csmMaterials.has(material)) {
+      cascadedShadows.setupMaterial(material);
+      material.needsUpdate = true;
+      csmMaterials.add(material);
+    }
+  });
+}
 let terrainReady = false;
 
 const terrainMaterial = new THREE.MeshStandardMaterial({ color: '#c7bdad', roughness: 0.96, metalness: 0 });
@@ -222,6 +239,7 @@ function placeMappedTrees() {
     const scale = 4.6 / Math.max(.1, size.y);
     tree.scale.setScalar(scale); tree.position.set(x, ground - bounds.min.y * scale, z);
     tree.rotation.y = (i * 2.399963) % (Math.PI * 2);
+    applyLeafTranslucency(tree);
     tree.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
     scene.add(tree); placedTreeKeys.add(key);
   }
@@ -265,6 +283,7 @@ function placeSettlementPalms() {
       palm.scale.setScalar(scale * (.92 + (i % 3) * .06));
       palm.position.set(x, ground - palmBox.min.y * palm.scale.y, z);
       palm.rotation.y = (i * 1.71) % (Math.PI * 2);
+      applyLeafTranslucency(palm);
       palm.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
       scene.add(palm);
     }
@@ -282,6 +301,7 @@ function placeSettlementPalms() {
       tree.scale.setScalar(scale);
       tree.position.set(x, ground - treeBox.min.y * scale, z);
       tree.rotation.y = (i * 2.399963) % (Math.PI * 2);
+      applyLeafTranslucency(tree);
       tree.traverse(object => { if (object instanceof THREE.Mesh) { object.castShadow = true; object.receiveShadow = true; } });
       scene.add(tree);
     }
@@ -744,7 +764,7 @@ function buildCityInfrastructure() {
         }
       }
     }
-    const waterGeometry = new THREE.BufferGeometry(); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
+    const waterGeometry = new THREE.BufferGeometry(); waterGeometry.userData.rippleBasePositions = new Float32Array(waterPositions); waterGeometry.setAttribute('position', new THREE.Float32BufferAttribute(waterPositions, 3)); waterGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(waterUvs, 2)); waterGeometry.setIndex(waterIndices); waterGeometry.computeVertexNormals();
     riverSurfaceGeometry = waterGeometry;
     const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({ color: '#4f8c91', map: riverFlowTexture, roughness: .17, metalness: .04, transparent: true, opacity: .82, depthWrite: false, side: THREE.DoubleSide, clearcoat: .72, clearcoatRoughness: .12 }));
     water.receiveShadow = true; water.frustumCulled = true; scene.add(water);
@@ -1191,6 +1211,53 @@ const rubber = new THREE.MeshStandardMaterial({ color: '#171818', roughness: 0.9
 const glass = new THREE.MeshStandardMaterial({ color: '#8babb6', roughness: 0.13, metalness: 0.12, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
 const chrome = new THREE.MeshStandardMaterial({ color: '#a8a398', roughness: 0.26, metalness: 0.75 });
 const lamp = new THREE.MeshStandardMaterial({ color: '#fff0ca', emissive: '#eabf79', emissiveIntensity: 0.7, roughness: 0.28 });
+const flakeCanvas = document.createElement('canvas'); flakeCanvas.width = flakeCanvas.height = 128;
+const flakeContext = flakeCanvas.getContext('2d')!;
+flakeContext.fillStyle = 'rgb(128,128,255)'; flakeContext.fillRect(0, 0, 128, 128);
+let flakeSeed = 51731;
+for (let i = 0; i < 1100; i++) {
+  flakeSeed = (flakeSeed * 1664525 + 1013904223) >>> 0; const x = flakeSeed / 4294967296 * 128;
+  flakeSeed = (flakeSeed * 1664525 + 1013904223) >>> 0; const y = flakeSeed / 4294967296 * 128;
+  flakeContext.fillStyle = i % 2 ? 'rgb(168,104,250)' : 'rgb(91,151,250)';
+  flakeContext.fillRect(x, y, 1, 1);
+}
+const vehicleFlakeNormal = new THREE.CanvasTexture(flakeCanvas);
+vehicleFlakeNormal.wrapS = vehicleFlakeNormal.wrapT = THREE.RepeatWrapping;
+vehicleFlakeNormal.colorSpace = THREE.NoColorSpace;
+function upgradeVehiclePaint(model: THREE.Object3D) {
+  model.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const sources = Array.isArray(object.material) ? object.material : [object.material];
+    const upgraded = sources.map(source => {
+      const label = (object.name + ' ' + source.name).toLowerCase();
+      if (!(source instanceof THREE.MeshStandardMaterial) || !/body|paint|hood|door|fender|exterior|shell/.test(label)) return source;
+      const paint = new THREE.MeshPhysicalMaterial().copy(source);
+      paint.clearcoat = 0.62;
+      paint.clearcoatRoughness = 0.18;
+      paint.clearcoatNormalMap = vehicleFlakeNormal;
+      paint.clearcoatNormalScale.set(0.18, 0.18);
+      paint.envMap = dynamicReflectionTarget?.texture;
+      paint.envMapIntensity = 0.72;
+      return paint;
+    });
+    object.material = Array.isArray(object.material) ? upgraded : upgraded[0];
+  });
+}
+function applyLeafTranslucency(model: THREE.Object3D) {
+  model.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const sources = Array.isArray(object.material) ? object.material : [object.material];
+    const foliage = /leaf|foliage|canopy|crown|frond/i.test(object.name + ' ' + sources.map(m => m.name).join(' '));
+    if (!foliage) return;
+    object.material = sources.map(source => {
+      if (!(source instanceof THREE.MeshStandardMaterial)) return source;
+      const leaf = new THREE.MeshPhysicalMaterial().copy(source);
+      leaf.side = THREE.DoubleSide; leaf.transmission = 0.18; leaf.thickness = 0.12; leaf.ior = 1.25;
+      return leaf;
+    });
+    if (!Array.isArray(object.material)) object.material = object.material[0];
+  });
+}
 function box(parent: THREE.Object3D, name: string, size: [number, number, number], pos: [number, number, number], material: THREE.Material) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
   mesh.name = name; mesh.position.set(...pos); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
@@ -1234,14 +1301,23 @@ const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; baseP
 const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
 let riverFlowTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
+let riverRippleAccumulator = 0;
+let dynamicReflectionTarget: THREE.WebGLCubeRenderTarget | undefined;
+let dynamicReflectionCamera: THREE.CubeCamera | undefined;
+let reflectionFrame = 0;
+const lastReflectionPosition = new THREE.Vector3(Number.POSITIVE_INFINITY, 0, 0);
+let cascadedShadows: CSM | undefined;
+let webglComposer: EffectComposer | undefined;
+let heatHazePass: ShaderPass | undefined;
+let chassisVerticalVelocity = 0, bodyPitchVelocity = 0, bodyRollVelocity = 0, csmScanTime = 0;
 type VehicleId = 'offroad-4x4' | 'dune-buggy' | 'pickup-truck' | 'armoured-scrap-truck' | 'military-utility-vehicle';
-type VehicleSpec = { id: VehicleId; label: string; file: string; length: number; acceleration: number; maxSpeed: number; reverseSpeed: number; steering: number };
+type VehicleSpec = { id: VehicleId; label: string; file: string; length: number; acceleration: number; maxSpeed: number; reverseSpeed: number; steering: number; suspensionSpring: number; suspensionDamping: number; suspensionTravel: number };
 const vehicleSpecs: VehicleSpec[] = [
-  { id: 'offroad-4x4', label: 'RIGGED OFF-ROAD 4×4', file: 'offroad-4x4-rigged.glb', length: 4.2, acceleration: 4.6, maxSpeed: 29, reverseSpeed: 5.5, steering: 1 },
-  { id: 'dune-buggy', label: 'DUNE BUGGY', file: 'dune-buggy-rigged.glb', length: 3.8, acceleration: 6.6, maxSpeed: 32, reverseSpeed: 6, steering: 1.15 },
-  { id: 'pickup-truck', label: 'CREW CAB PICKUP', file: 'crew-cab-pickup.glb', length: 5.3, acceleration: 3.8, maxSpeed: 26, reverseSpeed: 4.8, steering: .78 },
-  { id: 'armoured-scrap-truck', label: 'ARMOURED SCRAP TRUCK', file: 'armoured-scrap-truck.glb', length: 6.65, acceleration: 2.8, maxSpeed: 22, reverseSpeed: 4.5, steering: .62 },
-  { id: 'military-utility-vehicle', label: 'MILITARY UTILITY 4×4', file: 'military-utility-vehicle.glb', length: 5.42, acceleration: 3.5, maxSpeed: 26, reverseSpeed: 5, steering: .8 }
+  { id: 'offroad-4x4', label: 'RIGGED OFF-ROAD 4×4', file: 'offroad-4x4-rigged.glb', length: 4.2, acceleration: 4.6, maxSpeed: 29, reverseSpeed: 5.5, steering: 1, suspensionSpring: 46, suspensionDamping: 9.5, suspensionTravel: .44 },
+  { id: 'dune-buggy', label: 'DUNE BUGGY', file: 'dune-buggy-rigged.glb', length: 3.8, acceleration: 6.6, maxSpeed: 32, reverseSpeed: 6, steering: 1.15, suspensionSpring: 34, suspensionDamping: 7.5, suspensionTravel: .62 },
+  { id: 'pickup-truck', label: 'CREW CAB PICKUP', file: 'crew-cab-pickup.glb', length: 5.3, acceleration: 3.8, maxSpeed: 26, reverseSpeed: 4.8, steering: .78, suspensionSpring: 50, suspensionDamping: 11.5, suspensionTravel: .38 },
+  { id: 'armoured-scrap-truck', label: 'ARMOURED SCRAP TRUCK', file: 'armoured-scrap-truck.glb', length: 6.65, acceleration: 2.8, maxSpeed: 22, reverseSpeed: 4.5, steering: .62, suspensionSpring: 58, suspensionDamping: 14.5, suspensionTravel: .30 },
+  { id: 'military-utility-vehicle', label: 'MILITARY UTILITY 4×4', file: 'military-utility-vehicle.glb', length: 5.42, acceleration: 3.5, maxSpeed: 26, reverseSpeed: 5, steering: .8, suspensionSpring: 48, suspensionDamping: 11, suspensionTravel: .42 }
 ];
 type VehicleModelAsset = { prototype: THREE.Object3D; size: THREE.Vector3; center: THREE.Vector3; minY: number; wheelNames: string[]; steerNames: string[] };
 const vehicleModelAssets = new Map<VehicleId, VehicleModelAsset>();
@@ -1317,7 +1393,7 @@ function activateFallbackVehicle(spec: VehicleSpec) {
   vehicleWheelRadius = .48;
   vehicleSelect.value = spec.id;
   vehicleLoadState.textContent = 'MODEL UNAVAILABLE · ' + spec.label;
-  velocity = 0; steering = 0;
+  velocity = 0; steering = 0; chassisVerticalVelocity = 0; bodyPitchVelocity = 0; bodyRollVelocity = 0;
   return true;
 }
 
@@ -1335,6 +1411,7 @@ function activateVehicle(id: VehicleId) {
   }
   const { prototype, size, center, minY } = asset;
   const model = prototype.clone(true);
+  upgradeVehiclePaint(model);
   const horizontalLength = Math.max(size.x, size.z);
   const scale = spec.length / Math.max(.1, horizontalLength);
   model.scale.setScalar(scale);
@@ -1468,7 +1545,7 @@ document.addEventListener('keydown', event => {
     cameraStyle = modes[(modes.indexOf(cameraStyle) + 1) % modes.length];
     cameraMode.textContent = cameraStyle.toUpperCase() + ' CAMERA · 1–4';
   }
-  if (event.code === 'KeyR') { jeep.position.set(spawnX, terrainHeight(spawnX, spawnZ) ?? jeep.position.y, spawnZ); yaw = 0; velocity = 0; steering = 0; body.rotation.set(0, 0, 0); wheels.forEach(wheel => { wheel.travel = 0; wheel.travelVelocity = 0; wheel.pivot.position.y = wheel.baseY; }); }
+  if (event.code === 'KeyR') { jeep.position.set(spawnX, terrainHeight(spawnX, spawnZ) ?? jeep.position.y, spawnZ); yaw = 0; velocity = 0; steering = 0; chassisVerticalVelocity = 0; bodyPitchVelocity = 0; bodyRollVelocity = 0; body.rotation.set(0, 0, 0); wheels.forEach(wheel => { wheel.travel = 0; wheel.travelVelocity = 0; wheel.pivot.position.y = wheel.baseY; }); }
 });
 document.addEventListener('keyup', event => keys.delete(event.code));
 window.addEventListener('blur', () => keys.clear());
@@ -1520,6 +1597,9 @@ async function run() {
   if (renderer instanceof THREE.WebGLRenderer) {
     ktx2Loader = new KTX2Loader().setTranscoderPath('/assets/basis/').detectSupport(renderer);
     gltfLoader.setKTX2Loader(ktx2Loader);
+    dynamicReflectionTarget = new THREE.WebGLCubeRenderTarget(128, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    dynamicReflectionCamera = new THREE.CubeCamera(.1, 2200, dynamicReflectionTarget);
+    scene.add(dynamicReflectionCamera);
   }
   const terrainKtxLoader = ktx2Loader ?? new KTX2Loader().setTranscoderPath('/assets/basis/');
   void loadSeabedSandMaps(terrainKtxLoader, renderer).catch(error => {
@@ -1613,6 +1693,21 @@ async function run() {
       mode.textContent = 'WEBGPU · EFFECTS OFF';
     }
   }
+  if (renderer instanceof THREE.WebGLRenderer) {
+    cascadedShadows = new CSM({ camera, parent: scene, cascades: 3, maxFar: 1900, shadowMapSize: 768, lightDirection: sunVector.clone().negate(), lightIntensity: .45, shadowBias: -.00015 });
+    cascadedShadows.fade = true;
+    registerCsmMaterials(scene);
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const heatShader = {
+      uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      fragmentShader: 'uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv; void main(){float ground=1.0-smoothstep(.18,.72,vUv.y);float shimmer=sin(vUv.y*115.0+time*4.2)*.0018*ground;vec2 uv=vUv+vec2(shimmer,cos(vUv.y*76.0-time*3.1)*.0011*ground);gl_FragColor=texture2D(tDiffuse,uv);}'
+    };
+    heatHazePass = new ShaderPass(heatShader);
+    composer.addPass(heatHazePass);
+    webglComposer = composer;
+  }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
@@ -1621,6 +1716,12 @@ async function run() {
   function frame() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.04);
+    if (heatHazePass) heatHazePass.uniforms.time.value = clock.elapsedTime;
+    if (cascadedShadows) {
+      csmScanTime += dt;
+      if (csmScanTime > 1.2) { csmScanTime = 0; registerCsmMaterials(scene); }
+      cascadedShadows.update();
+    }
     frameTimeAverage += (dt - frameTimeAverage) * 0.06;
     resolutionCheckTime += dt;
     if (resolutionCheckTime >= 1.25) {
@@ -1630,6 +1731,7 @@ async function run() {
         adaptivePixelRatio = targetPixelRatio;
         renderer.setPixelRatio(adaptivePixelRatio);
         renderer.setSize(innerWidth, innerHeight, false);
+        webglComposer?.setPixelRatio(adaptivePixelRatio); webglComposer?.setSize(innerWidth, innerHeight);
       }
     }
     const requestedThrottle = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -1671,29 +1773,50 @@ async function run() {
       const p = wheelWorldPosition(wheel);
       return bridgeSurfaceHeight(p.x, p.z) ?? bridgeSurfaceHeight(jeep.position.x, jeep.position.z) ?? jeep.position.y;
     });
-    const ground = groundHeights.reduce((sum, value) => sum + value, 0) / groundHeights.length;
-    jeep.position.y = THREE.MathUtils.damp(jeep.position.y, ground, 12, dt);
     const left = (groundHeights[0] + groundHeights[2]) * 0.5;
     const right = (groundHeights[1] + groundHeights[3]) * 0.5;
     const front = (groundHeights[0] + groundHeights[1]) * 0.5;
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
     const hillRoll = Math.atan2(right - left, 1.68);
     const hillPitch = Math.atan2(front - rear, 2.32);
-    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.035, Math.abs(velocity) * 0.001) + impactKick, -0.34, 0.34), 5.2, dt);
-    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.26, 0.26) + throttle * -0.008 - impactKick * .15, 5.2, dt);
+    const rollTarget = THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.05, Math.abs(velocity) * .0014) + impactKick, -.42, .42);
+    const pitchTarget = THREE.MathUtils.clamp(hillPitch + throttle * -.012 - impactKick * .16, -.34, .34);
+    const rollSubsteps = Math.max(1, Math.min(5, Math.ceil(dt * 120))), angleStep = dt / rollSubsteps;
+    for (let step = 0; step < rollSubsteps; step++) {
+      bodyRollVelocity += ((rollTarget - body.rotation.z) * 30 - bodyRollVelocity * 8.4) * angleStep;
+      bodyPitchVelocity += ((pitchTarget - body.rotation.x) * 27 - bodyPitchVelocity * 7.8) * angleStep;
+      body.rotation.z = THREE.MathUtils.clamp(body.rotation.z + bodyRollVelocity * angleStep, -.45, .45);
+      body.rotation.x = THREE.MathUtils.clamp(body.rotation.x + bodyPitchVelocity * angleStep, -.38, .38);
+    }
     const suspensionSteps = Math.max(1, Math.min(5, Math.ceil(dt * 120)));
     const suspensionStep = dt / suspensionSteps;
-    for (let step = 0; step < suspensionSteps; step++) wheels.forEach((wheel, i) => {
-      const terrainPlaneOffset = wheel.x * Math.sin(body.rotation.z) - wheel.z * Math.sin(body.rotation.x);
-      const targetTravel = THREE.MathUtils.clamp((groundHeights[i] - ground - terrainPlaneOffset) * .90, -.38, .38);
-      const springAcceleration = (targetTravel - wheel.travel) * 78 - wheel.travelVelocity * 17;
-      wheel.travelVelocity += springAcceleration * suspensionStep;
-      wheel.travel = THREE.MathUtils.clamp(wheel.travel + wheel.travelVelocity * suspensionStep, -.4, .4);
-      wheel.pivot.position.y = wheel.baseY + wheel.travel;
-      wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
-      wheel.spin.rotation.x -= velocity * suspensionStep / 0.49;
-      wheel.pivot.position.y = wheel.baseY + wheel.travel;
-    });
+    const travelLimit = activeVehicleSpec.suspensionTravel;
+    for (let step = 0; step < suspensionSteps; step++) {
+      let supportCount = 0, rideTargetSum = 0;
+      for (let i = 0; i < wheels.length; i++) {
+        const wheel = wheels[i], rotation = body.rotation;
+        const horizontalOffset = new THREE.Vector3(wheel.x, 0, wheel.z).applyEuler(rotation).y;
+        const verticalScale = Math.max(.78, new THREE.Vector3(0, 1, 0).applyEuler(rotation).y);
+        const radius = animatedModelWheels.find(item => item.index === i)?.radius ?? vehicleWheelRadius;
+        const requiredTravel = (groundHeights[i] + radius + .035 - jeep.position.y - horizontalOffset) / verticalScale - wheel.baseY;
+        const inContactRange = requiredTravel >= -travelLimit && requiredTravel <= travelLimit;
+        if (inContactRange) { supportCount++; rideTargetSum += groundHeights[i] + radius + .035 - (horizontalOffset + wheel.baseY * verticalScale); }
+        const targetTravel = THREE.MathUtils.clamp(requiredTravel, -travelLimit, travelLimit);
+        const spring = activeVehicleSpec.suspensionSpring * 2.6;
+        const damper = activeVehicleSpec.suspensionDamping * 2.2;
+        const springAcceleration = (targetTravel - wheel.travel) * spring - wheel.travelVelocity * damper;
+        wheel.travelVelocity += springAcceleration * suspensionStep;
+        wheel.travel = THREE.MathUtils.clamp(wheel.travel + wheel.travelVelocity * suspensionStep, -travelLimit, travelLimit);
+        wheel.pivot.position.y = wheel.baseY + wheel.travel;
+        wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
+        wheel.spin.rotation.x -= velocity * suspensionStep / 0.49;
+      }
+      const chassisAcceleration = supportCount
+        ? (rideTargetSum / supportCount - jeep.position.y) * activeVehicleSpec.suspensionSpring - chassisVerticalVelocity * activeVehicleSpec.suspensionDamping
+        : -9.81;
+      chassisVerticalVelocity = THREE.MathUtils.clamp(chassisVerticalVelocity + chassisAcceleration * suspensionStep, -30, 22);
+      jeep.position.y += chassisVerticalVelocity * suspensionStep;
+    }
     for (const wheel of animatedModelWheels) {
       wheel.spin -= velocity * dt / wheel.radius;
       wheel.object.rotation.x = wheel.baseRotation + wheel.spin;
@@ -1706,6 +1829,19 @@ async function run() {
     }
     for (const steer of animatedModelSteering) steer.object.rotation.y = steer.baseRotation + steering * .42;
     if (riverFlowTexture) riverFlowTexture.offset.y = -(clock.elapsedTime * 1.7 % 1);
+    if (riverSurfaceGeometry) {
+      riverRippleAccumulator += dt;
+      if (riverRippleAccumulator >= 1 / 30) {
+        riverRippleAccumulator = 0;
+        const position = riverSurfaceGeometry.getAttribute('position') as THREE.BufferAttribute;
+        const base = riverSurfaceGeometry.userData.rippleBasePositions as Float32Array | undefined;
+        if (base) for (let i = 0; i < position.count; i++) {
+          const x = position.getX(i), z = position.getZ(i), phase = x * .013 + z * .019 - clock.elapsedTime * 3.0;
+          position.setY(i, base[i * 3 + 1] + Math.sin(phase) * .075 + Math.sin(phase * 1.73 + z * .007) * .032);
+        }
+        position.needsUpdate = true; riverSurfaceGeometry.computeVertexNormals();
+      }
+    }
     let safeChassisY = -Infinity;
     wheels.forEach((wheel, i) => {
       const wheelCenterOffset = new THREE.Vector3(wheel.x, wheel.pivot.position.y, wheel.z).applyEuler(body.rotation).y;
@@ -1714,7 +1850,10 @@ async function run() {
       safeChassisY = Math.max(safeChassisY, groundHeights[i] + contactRadius + .025 - wheelCenterOffset);
     });
     if (!Number.isFinite(safeChassisY)) safeChassisY = ground;
-    jeep.position.y = THREE.MathUtils.damp(jeep.position.y, safeChassisY, 42, dt);
+    if (jeep.position.y < safeChassisY) {
+      jeep.position.y = safeChassisY;
+      if (chassisVerticalVelocity < 0) chassisVerticalVelocity = Math.max(0, -chassisVerticalVelocity * .16);
+    }
     if (Math.abs(velocity) > 2) {
       wheels.forEach(wheel => {
         const p = wheelWorldPosition(wheel), previous = wheel.pivot.userData.lastRutPosition as THREE.Vector2 | undefined;
@@ -1758,7 +1897,8 @@ async function run() {
     camera.position.lerp(cameraGoal, 1 - Math.exp(-(cameraStyle === 'overhead' ? 2.7 : 5.8) * dt));
     camera.lookAt(cameraLook.clone().addScaledVector(forward, cameraStyle === 'hood' ? 18 : cameraStyle === 'overhead' ? 0 : 2.7));
     camera.position.lerp(lastCamera, 0); lastCamera.copy(camera.position);
-    contactShadow.position.set(jeep.position.x, jeep.position.y + .025, jeep.position.z);
+    contactShadow.position.set(jeep.position.x, (groundHeights.reduce((a,b)=>a+b,0)/groundHeights.length) + .025, jeep.position.z);
+    contactShadow.scale.setScalar(THREE.MathUtils.clamp(1.35 - Math.max(0, jeep.position.y - groundHeights.reduce((a,b)=>a+b,0)/groundHeights.length) * .12, .55, 1.35));
     clouds.forEach((cloud, i) => cloud.position.set(jeep.position.x + cloudOffsets[i].x, cloudOffsets[i].y + 680 + (i % 5) * 145, jeep.position.z + cloudOffsets[i].z));
 
     if (audioContext && engineOsc && engineWhine && engineGain) {
@@ -1787,12 +1927,23 @@ async function run() {
         mode.textContent = renderer instanceof WebGPURenderer ? 'WEBGPU · EFFECTS OFF' : 'WEBGL2 FALLBACK';
         renderer.render(scene, camera);
       }
-    } else renderer.render(scene, camera);
+    } else if (webglComposer) webglComposer.render(dt);
+    else renderer.render(scene, camera);
+    if (dynamicReflectionCamera && renderer instanceof THREE.WebGLRenderer && Math.abs(velocity) > 5) {
+      reflectionFrame++;
+      if (reflectionFrame % 30 === 0 && jeep.position.distanceTo(lastReflectionPosition) > 3) {
+        body.visible = false;
+        dynamicReflectionCamera.position.copy(jeep.position).add(new THREE.Vector3(0, 1.0, 0));
+        dynamicReflectionCamera.update(renderer, scene);
+        body.visible = true;
+        lastReflectionPosition.copy(jeep.position);
+      }
+    }
   }
   camera.position.set(0, 4, 8);
   camera.lookAt(0, 1, -5);
   frame();
-  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); webglComposer?.setSize(innerWidth, innerHeight); cascadedShadows?.updateFrustums(); });
   setInterval(() => worker.postMessage({ type: 'camera', x: jeep.position.x, z: jeep.position.z }), 350);
   setInterval(() => { drawLocalMap(minimap, 1800); if (!mapOverlay.hidden) drawLocalMap(largeMap, mapRange); }, 250);
 }
