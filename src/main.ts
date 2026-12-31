@@ -1312,7 +1312,7 @@ for (const x of [-0.88, 0.88]) {
 box(body, 'roll cage crossbar', [1.75, 0.08, 0.08], [0, 2.34, 1.05], darkPaint);
 box(body, 'spare tyre', [0.78, 0.2, 0.78], [0, 1.35, 1.85], rubber).rotation.x = Math.PI / 2;
 const wheels: { pivot: THREE.Group; spin: THREE.Group; tire: THREE.Mesh; front: boolean; x: number; z: number; baseY: number; travel: number; travelVelocity: number }[] = [];
-const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; basePosition: THREE.Vector3; index: number; radius: number; spin: number; scaleY: number }[] = [];
+const animatedModelWheels: { object: THREE.Object3D; baseRotation: number; basePosition: THREE.Vector3; index: number; radius: number; spin: number; scaleY: number; suspensionPivot: boolean }[] = [];
 const animatedModelSteering: { object: THREE.Object3D; baseRotation: number }[] = [];
 let riverFlowTexture: THREE.CanvasTexture | undefined;
 let riverSurfaceGeometry: THREE.BufferGeometry | undefined;
@@ -1461,34 +1461,28 @@ function activateVehicle(id: VehicleId) {
   for (const code of order) {
     const candidates = wheelCandidates.get(code) || [];
     if (!candidates.length) continue;
-    const exactPivot = candidates.find(candidate =>
-      new RegExp('^wheel[_\\s-]*' + code + '(?:[_\\s-]*(?:pivot|assembly|joint))?$', 'i').test(candidate.name)
+    const explicitPivot = candidates.find(candidate =>
+      /(?:pivot|assembly|joint|suspension)/i.test(candidate.name) &&
+      new RegExp('wheel[_\\s-]*' + code, 'i').test(candidate.name)
     );
     const bounded = candidates.map(candidate => {
       const bounds = new THREE.Box3().setFromObject(candidate), size = bounds.getSize(new THREE.Vector3());
       return { candidate, bounds, size, volume: size.x * size.y * size.z, maxSize: Math.max(size.x, size.y, size.z) };
     }).filter(item => item.candidate !== model && item.maxSize < 1.65);
-    const object = exactPivot ?? bounded.sort((a, b) => b.volume - a.volume)[0]?.candidate ?? candidates.find(candidate => candidate !== model) ?? candidates[0];
-    // Keep the vehicle GLB hierarchy intact. Animate its original named wheel pivot in place.
+    const object = explicitPivot ?? bounded.sort((a, b) =>
+      Number(!(a.candidate instanceof THREE.Mesh)) - Number(!(b.candidate instanceof THREE.Mesh)) ||
+      Math.abs(a.maxSize - 1) - Math.abs(b.maxSize - 1)
+    )[0]?.candidate ?? candidates.find(candidate => candidate !== model) ?? candidates[0];
+    // Animate the downloaded model's own wheel node in place so its GLB hierarchy and tire placement stay intact.
     const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
     const point = wheelBounds.getCenter(new THREE.Vector3());
     body.worldToLocal(point);
     const index = point.z < 0 ? (point.x < 0 ? 0 : 1) : (point.x < 0 ? 2 : 3);
     pivotPositions.set(order[index], point.clone());
     const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
-    if (object === model || !object.parent) continue;
-    const sourceParent = object.parent;
-    const sourceWorldMatrix = object.matrixWorld.clone();
-    const wheelPivot = new THREE.Group();
-    wheelPivot.name = object.name + ' attached suspension pivot';
-    wheelPivot.position.copy(model.worldToLocal(point.clone()));
-    model.add(wheelPivot); body.updateMatrixWorld(true);
-    const pivotLocalMatrix = wheelPivot.matrixWorld.clone().invert().multiply(sourceWorldMatrix);
-    sourceParent.remove(object);
-    pivotLocalMatrix.decompose(object.position, object.quaternion, object.scale);
-    object.matrixAutoUpdate = true;
-    wheelPivot.add(object);
-    animatedModelWheels.push({ object: wheelPivot, baseRotation: 0, basePosition: wheelPivot.position.clone(), index, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, model.getWorldScale(new THREE.Vector3()).y) });
+    if (object === model) continue;
+    const suspensionPivot = !(object instanceof THREE.Mesh);
+    animatedModelWheels.push({ object, baseRotation: object.rotation.x, basePosition: object.position.clone(), index, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1), suspensionPivot });
   }
   order.forEach((key, index) => {
     const point = pivotPositions.get(key);
@@ -1909,7 +1903,7 @@ async function run() {
       wheel.spin -= velocity * dt / wheel.radius;
       wheel.object.rotation.x = wheel.baseRotation + wheel.spin;
       const suspensionWheel = wheels[wheel.index];
-      if (suspensionWheel) {
+      if (suspensionWheel && wheel.suspensionPivot) {
         const parentRotation = wheel.object.parent?.getWorldQuaternion(new THREE.Quaternion()) ?? new THREE.Quaternion();
         const localUp = new THREE.Vector3(0, 1, 0).applyQuaternion(parentRotation.invert()).normalize();
         wheel.object.position.copy(wheel.basePosition).addScaledVector(localUp, suspensionWheel.travel / wheel.scaleY);
