@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { PostProcessing } from 'three/webgpu';
@@ -71,7 +72,7 @@ scene.add(new THREE.HemisphereLight(0xf2f5f7, 0x625b4f, 1.05));
 const sun = new THREE.DirectionalLight(0xfff2df, 2.0);
 sun.position.copy(sunVector.clone().multiplyScalar(5000));
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.mapSize.set(768, 768);
 sun.shadow.camera.left = -50; sun.shadow.camera.right = 50; sun.shadow.camera.top = 50; sun.shadow.camera.bottom = -50;
 sun.shadow.bias = -0.0002;
 scene.add(sun);
@@ -1173,10 +1174,10 @@ worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
     const rock = THREE.MathUtils.clamp((slope - .04) * 2.6 + Math.max(0, heights[k] / 430) * .24, 0, .9);
     const wet = Math.exp(-Math.pow(wx / 95, 2)) * (Math.abs(wz) < 900 ? .22 : 0);
     const grain = Math.sin(wx * .11 + wz * .035) * .018;
-    const sandR = .58 + grain, sandG = .52 + grain * .7, sandB = .45 + grain * .45;
-    const rockR = .40 + grain, rockG = .37 + grain * .8, rockB = .34 + grain * .6;
+    const sandR = .78 + grain, sandG = .68 + grain * .7, sandB = .50 + grain * .45;
+    const rockR = .55 + grain, rockG = .45 + grain * .8, rockB = .31 + grain * .6;
     let r = THREE.MathUtils.lerp(sandR, rockR, rock), g = THREE.MathUtils.lerp(sandG, rockG, rock), b = THREE.MathUtils.lerp(sandB, rockB, rock);
-    r = THREE.MathUtils.lerp(r, .38, wet); g = THREE.MathUtils.lerp(g, .32, wet); b = THREE.MathUtils.lerp(b, .27, wet);
+    r = THREE.MathUtils.lerp(r, .48, wet); g = THREE.MathUtils.lerp(g, .40, wet); b = THREE.MathUtils.lerp(b, .29, wet);
     colors[k * 3] = r; colors[k * 3 + 1] = g; colors[k * 3 + 2] = b;
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -1428,7 +1429,7 @@ dustFade.addColorStop(0, 'rgba(255,255,255,.85)'); dustFade.addColorStop(.35, 'r
 dustCtx.fillStyle = dustFade; dustCtx.fillRect(0, 0, 64, 64);
 const dustTexture = new THREE.CanvasTexture(dustCanvas);
 const dustMaterial = new THREE.PointsMaterial({ map: dustTexture, transparent: true, opacity: .58, depthWrite: false, size: 2.1, sizeAttenuation: true, vertexColors: true });
-const dustCount = 420;
+const dustCount = 220;
 const dustPositions = new Float32Array(dustCount * 3);
 const dustColors = new Float32Array(dustCount * 3);
 const dustAge = new Float32Array(dustCount).fill(-1);
@@ -1536,15 +1537,14 @@ async function run() {
     gltfLoader.setKTX2Loader(ktx2Loader);
   }
   addCityMainRoad();
-  void new THREE.TextureLoader().loadAsync('https://tevy.dev/skies/desert-haze/v1/2k.jpg').then(environment => {
+  void new RGBELoader().loadAsync('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloppenheim_03_puresky_2k.hdr').then(environment => {
     environment.mapping = THREE.EquirectangularReflectionMapping;
-    environment.colorSpace = THREE.SRGBColorSpace;
     scene.environment = environment;
-    scene.background = new THREE.Color('#a9c7de');
-    scene.environmentIntensity = 0.32;
+    scene.background = environment;
+    scene.environmentIntensity = 0.42;
     scene.remove(sky);
     clouds.forEach(cloud => { cloud.visible = false; });
-  }).catch(error => console.warn('CC0 Desert Haze sky unavailable; retaining the local pale dusty sky:', error));
+  }).catch(error => console.warn('CC0 partly cloudy afternoon HDRI unavailable; retaining the local afternoon sky:', error));
   void gltfLoader.loadAsync('/assets/cattail-shoreline-strip.glb').then(gltf => { cattailStripPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 shoreline plants unavailable:', error));
   void gltfLoader.loadAsync('/assets/cattail-clump.glb').then(gltf => { cattailClumpPrototype = gltf.scene; placeRiverCattails(); }).catch(error => console.warn('CC0 cattail clumps unavailable:', error));
   void gltfLoader.loadAsync('/assets/savanna-acacia-tree.glb').then(gltf => { treePrototype = gltf.scene; placeMappedTrees(); placeSettlementPalms(); }).catch(error => console.warn('CC0 tree model unavailable; only exact OSM tree locations remain visible:', error));
@@ -1603,7 +1603,7 @@ async function run() {
       scenePass.setMRT(mrt({ output, velocity: motionVelocity }));
       const blurAmount = uniform(0.18);
       const rayPass = godrays(scenePass.getTextureNode('depth'), camera, sun);
-      rayPass.raymarchSteps.value = 32;
+      rayPass.raymarchSteps.value = 16;
       rayPass.density.value = 0.18;
       rayPass.maxDensity.value = 0.22;
       rayPass.distanceAttenuation.value = 1.6;
@@ -1628,7 +1628,7 @@ async function run() {
     resolutionCheckTime += dt;
     if (resolutionCheckTime >= 1.25) {
       resolutionCheckTime = 0;
-      const targetPixelRatio = Math.min(devicePixelRatio, frameTimeAverage > 1 / 48 ? .78 : frameTimeAverage > 1 / 55 ? .88 : 1);
+      const targetPixelRatio = Math.min(devicePixelRatio, frameTimeAverage > 1 / 40 ? .70 : frameTimeAverage > 1 / 48 ? .78 : frameTimeAverage > 1 / 55 ? .88 : 1);
       if (Math.abs(targetPixelRatio - adaptivePixelRatio) > .04) {
         adaptivePixelRatio = targetPixelRatio;
         renderer.setPixelRatio(adaptivePixelRatio);
@@ -1682,16 +1682,16 @@ async function run() {
     const rear = (groundHeights[2] + groundHeights[3]) * 0.5;
     const hillRoll = Math.atan2(right - left, 1.68);
     const hillPitch = Math.atan2(front - rear, 2.32);
-    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.035, Math.abs(velocity) * 0.001) + impactKick, -0.38, 0.38), 5.2, dt);
-    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.30, 0.30) + throttle * -0.008 - impactKick * .15, 5.2, dt);
+    body.rotation.z = THREE.MathUtils.damp(body.rotation.z, THREE.MathUtils.clamp(hillRoll + steering * Math.min(0.035, Math.abs(velocity) * 0.001) + impactKick, -0.34, 0.34), 5.2, dt);
+    body.rotation.x = THREE.MathUtils.damp(body.rotation.x, THREE.MathUtils.clamp(hillPitch, -0.26, 0.26) + throttle * -0.008 - impactKick * .15, 5.2, dt);
     const suspensionSteps = Math.max(1, Math.min(5, Math.ceil(dt * 120)));
     const suspensionStep = dt / suspensionSteps;
     for (let step = 0; step < suspensionSteps; step++) wheels.forEach((wheel, i) => {
       const terrainPlaneOffset = wheel.x * Math.sin(body.rotation.z) - wheel.z * Math.sin(body.rotation.x);
-      const targetTravel = THREE.MathUtils.clamp((groundHeights[i] - ground - terrainPlaneOffset) * .90, -.48, .48);
+      const targetTravel = THREE.MathUtils.clamp((groundHeights[i] - ground - terrainPlaneOffset) * .90, -.38, .38);
       const springAcceleration = (targetTravel - wheel.travel) * 78 - wheel.travelVelocity * 17;
       wheel.travelVelocity += springAcceleration * suspensionStep;
-      wheel.travel = THREE.MathUtils.clamp(wheel.travel + wheel.travelVelocity * suspensionStep, -.52, .52);
+      wheel.travel = THREE.MathUtils.clamp(wheel.travel + wheel.travelVelocity * suspensionStep, -.4, .4);
       wheel.pivot.position.y = wheel.baseY + wheel.travel;
       wheel.pivot.rotation.y = wheel.front ? steering * 0.43 : 0;
       wheel.spin.rotation.x -= velocity * suspensionStep / 0.49;
@@ -1729,10 +1729,12 @@ async function run() {
 
     }
     if (Math.abs(velocity) > 3 && Math.abs(throttle) > 0) {
-      for (let n = 0; n < 3; n++) {
-        const i = nextDustParticle++ % dustCount, rear = wheels[(n % 2) + 2], p = wheelWorldPosition(rear);
+      for (let n = 0; n < 2; n++) {
+        const rear = wheels[(n % 2) + 2], p = wheelWorldPosition(rear);
+        if (!softGroundAt(p.x, p.z)) continue;
+        const i = nextDustParticle++ % dustCount;
         dustAge[i] = 0.02 + Math.random() * 0.12;
-        dustPositions[i * 3] = p.x; dustPositions[i * 3 + 1] = jeep.position.y + 0.35; dustPositions[i * 3 + 2] = p.z;
+        dustPositions[i * 3] = p.x; dustPositions[i * 3 + 1] = (terrainHeight(p.x, p.z) ?? jeep.position.y) + 0.18; dustPositions[i * 3 + 2] = p.z;
         dustVelocity[i].set(-Math.sin(yaw) * -velocity * 0.12 + (Math.random() - 0.5) * 2.2, 0.55 + Math.random() * 1.1, -Math.cos(yaw) * -velocity * 0.12 + (Math.random() - 0.5) * 2.2);
       }
     }
