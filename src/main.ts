@@ -913,27 +913,49 @@ function buildHillLoopRoad() {
 function buildGuardrails() {
   if (!cityInfrastructureBuilt || !guardrailPrototype) return;
   const center = Math.round(jeep.position.z / 300) * 300;
-  // Keys make rebuilds idempotent; rerun this when new city roads are registered.
   const bounds = new THREE.Box3().setFromObject(guardrailPrototype), modelSize = bounds.getSize(new THREE.Vector3());
   const longAxisIsX = modelSize.x >= modelSize.z;
   createRepeatedBatches(guardrailPrototype, 22000, true, guardrailBatches);
   const transform = new THREE.Object3D();
+  const up = new THREE.Vector3(0, 1, 0);
+  const setSection = (x: number, y: number, z: number, tangent: THREE.Vector3) => {
+    const longitudinal = tangent.clone().normalize();
+    const right = new THREE.Vector3().crossVectors(up, longitudinal).normalize();
+    const localUp = new THREE.Vector3().crossVectors(longitudinal, right).normalize();
+    const basis = longAxisIsX
+      ? new THREE.Matrix4().makeBasis(longitudinal.clone().negate(), localUp, right)
+      : new THREE.Matrix4().makeBasis(right, localUp, longitudinal);
+    transform.position.set(x, y, z);
+    transform.quaternion.setFromRotationMatrix(basis);
+    transform.scale.set(1, 1, 1);
+    if (longAxisIsX) transform.scale.x = 4 / Math.max(.01, modelSize.x);
+    else transform.scale.z = 4 / Math.max(.01, modelSize.z);
+    transform.updateMatrix();
+  };
+  const railHeight = (x: number, z: number) => {
+    const centerY = bridgeSurfaceHeight(0, z) ?? terrainHeight(0, z);
+    const sideGround = terrainHeight(x, z);
+    if (centerY === undefined || sideGround === undefined) return undefined;
+    const blend = 1 - THREE.MathUtils.smoothstep(Math.abs(z), 34, 110);
+    return THREE.MathUtils.lerp(sideGround + .12, centerY + .12, blend);
+  };
   const start = center - 1800, end = center + 1800;
   for (let z = start; z <= end; z += 4) for (const side of [-1, 1]) {
-    const key = Math.round(z / 4) + ':' + side; if (guardrailSectionKeys.has(key)) continue;
-    const joinsLoop = Math.abs(z - 560) < 34 || Math.abs(z + 640) < 34;
-    const joinsCityStreet = side < 0 && [160, 280, 400, 520, 640].some(joinZ => Math.abs(z - joinZ) < 18);
-    if (joinsLoop || joinsCityStreet) { guardrailSectionKeys.add(key); continue; }
-    const x = side * 6.8, centerRoadY = bridgeSurfaceHeight(0, z) ?? terrainHeight(0, z), sideGround = terrainHeight(x, z);
-    if (sideGround === undefined || centerRoadY === undefined) continue;
-    const distance = Math.abs(z), bridgeBlend = 1 - THREE.MathUtils.smoothstep(distance, 34, 110);
-    const y = THREE.MathUtils.lerp(sideGround + .12, centerRoadY + .12, bridgeBlend);
-    const orientation = longAxisIsX ? side * Math.PI / 2 : (side > 0 ? 0 : Math.PI);
-    transform.position.set(x, y, z);
-    transform.rotation.set(0, orientation, 0); transform.scale.set(1, 1, 1); transform.updateMatrix();
-    appendRepeatedModel(guardrailBatches, transform.matrix);
-    addHouseCollision(x, z, .38, 2.2, 0);
-    guardrailSectionKeys.add(key);
+    const key = Math.round(z / 4) + ':' + side;
+    if (!guardrailSectionKeys.has(key)) {
+      const loopJoin = Math.abs(z - 560) < 34 || Math.abs(z + 640) < 34;
+      const cityJoin = side < 0 && [160, 280, 400, 520, 640].some(joinZ => Math.abs(z - joinZ) < 18);
+      guardrailSectionKeys.add(key);
+      if (!loopJoin && !cityJoin) {
+        const x = side * 6.8, y = railHeight(x, z);
+        const before = railHeight(x, z - 2), after = railHeight(x, z + 2);
+        if (y !== undefined && before !== undefined && after !== undefined) {
+          setSection(x, y, z, new THREE.Vector3(0, after - before, 4));
+          appendRepeatedModel(guardrailBatches, transform.matrix);
+          addHouseCollision(x, z, .38, 2.2, 0);
+        }
+      }
+    }
   }
   for (let roadIndex = 1; roadIndex < worldRoads.length; roadIndex++) {
     const road = worldRoads[roadIndex];
@@ -956,18 +978,22 @@ function buildGuardrails() {
               if (Math.hypot(x0 - p[0] - vx * u, z0 - p[1] - vz * u) < (road.width + other.width) * .5 + 8) { nearJunction = true; break; }
             }
           }
-          const heading = Math.atan2(dx, dz), sideOffset = road.width * .5 + 1.8;
-          for (const side of [-1, 1]) {
-            const key = 'road:' + roadIndex + ':' + Math.round(nextStation / 4) + ':' + side;
-            if (guardrailSectionKeys.has(key)) continue;
-            guardrailSectionKeys.add(key);
-            if (nearJunction) continue;
-            const x = x0 + Math.cos(heading) * sideOffset * side, z = z0 - Math.sin(heading) * sideOffset * side;
-            const y = (terrainHeight(x, z) ?? terrainHeight(x0, z0) ?? 0) + .12;
-            const yaw = heading + (longAxisIsX ? Math.PI / 2 : 0) + (side < 0 ? Math.PI : 0);
-            transform.position.set(x, y, z); transform.rotation.set(0, yaw, 0); transform.scale.set(1, 1, 1); transform.updateMatrix();
-            appendRepeatedModel(guardrailBatches, transform.matrix);
-            addHouseCollision(x, z, .38, 2.2, -yaw);
+          if (!nearJunction) {
+            const tangent2 = new THREE.Vector2(dx / length, dz / length), heading = Math.atan2(tangent2.x, tangent2.y);
+            const sideOffset = road.width * .5 + 1.8;
+            for (const side of [-1, 1]) {
+              const key = 'road:' + roadIndex + ':' + Math.round(nextStation / 4) + ':' + side;
+              if (guardrailSectionKeys.has(key)) continue;
+              guardrailSectionKeys.add(key);
+              const x = x0 + Math.cos(heading) * sideOffset * side, z = z0 - Math.sin(heading) * sideOffset * side;
+              const y = terrainHeight(x, z) ?? terrainHeight(x0, z0);
+              const yBefore = terrainHeight(x - tangent2.x * 2, z - tangent2.y * 2) ?? y;
+              const yAfter = terrainHeight(x + tangent2.x * 2, z + tangent2.y * 2) ?? y;
+              if (y === undefined || yBefore === undefined || yAfter === undefined) continue;
+              setSection(x, y + .12, z, new THREE.Vector3(tangent2.x * 4, yAfter - yBefore, tangent2.y * 4));
+              appendRepeatedModel(guardrailBatches, transform.matrix);
+              addHouseCollision(x, z, .38, 2.2, -heading);
+            }
           }
         }
         nextStation += 4;
@@ -1329,24 +1355,32 @@ function activateVehicle(id: VehicleId) {
   for (const code of order) {
     const candidates = wheelCandidates.get(code) || [];
     if (!candidates.length) continue;
-    const containsAll = (ancestor: THREE.Object3D) => candidates.every(candidate => {
-      let current: THREE.Object3D | null = candidate;
-      while (current && current !== model) { if (current === ancestor) return true; current = current.parent; }
-      return current === ancestor;
-    });
-    // Never spin the vehicle root as a shortcut for a multi-mesh wheel. Select
-    // the largest local assembly that still fits inside a real tire-sized bound.
-    const localAssemblies = candidates.map(candidate => {
-      const bounds = new THREE.Box3().setFromObject(candidate), size = bounds.getSize(new THREE.Vector3());
-      return { candidate, bounds, size, volume: size.x * size.y * size.z, maxSize: Math.max(size.x, size.y, size.z) };
-    }).filter(item => item.candidate !== model && item.maxSize < 1.65);
-    const chosen = localAssemblies.sort((a, b) => b.volume - a.volume)[0];
-    const object = chosen?.candidate ?? candidates.find(candidate => candidate !== model) ?? candidates[0];
-    const wheelBounds = new THREE.Box3().setFromObject(object), wheelSize = wheelBounds.getSize(new THREE.Vector3());
-    const point = wheelBounds.getCenter(new THREE.Vector3()); body.worldToLocal(point);
+    const isDescendantOfOtherCandidate = (candidate: THREE.Object3D) => {
+      let parent = candidate.parent;
+      while (parent && parent !== model) {
+        if (candidates.includes(parent)) return true;
+        parent = parent.parent;
+      }
+      return false;
+    };
+    const wheelRoots = candidates.filter(candidate => candidate !== model && !isDescendantOfOtherCandidate(candidate));
+    const roots = wheelRoots.length ? wheelRoots : [candidates[0]];
+    const bounds = new THREE.Box3();
+    roots.forEach(root => bounds.union(new THREE.Box3().setFromObject(root)));
+    const centerWorld = bounds.getCenter(new THREE.Vector3());
+    const wheelSize = bounds.getSize(new THREE.Vector3());
+    const centerLocal = model.worldToLocal(centerWorld.clone());
+    const pivot = new THREE.Group();
+    pivot.name = 'animated wheel assembly ' + code;
+    model.add(pivot);
+    pivot.position.copy(centerLocal);
+    model.updateMatrixWorld(true);
+    for (const root of roots) pivot.attach(root);
+    model.updateMatrixWorld(true);
+    const point = pivot.getWorldPosition(new THREE.Vector3()); body.worldToLocal(point);
     pivotPositions.set(code, point.clone());
     const wheelRadius = Math.max(.32, Math.min(.72, Math.max(wheelSize.y, wheelSize.z) * .5));
-    animatedModelWheels.push({ object, baseRotation: object.rotation.x, baseY: object.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, object.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
+    animatedModelWheels.push({ object: pivot, baseRotation: pivot.rotation.x, baseY: pivot.position.y, index: code === 'fl' ? 0 : code === 'fr' ? 1 : code === 'rl' ? 2 : 3, radius: wheelRadius, spin: 0, scaleY: Math.max(.01, pivot.parent?.getWorldScale(new THREE.Vector3()).y ?? 1) });
   }
   order.forEach((key, index) => {
     const point = pivotPositions.get(key);
